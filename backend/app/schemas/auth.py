@@ -1,0 +1,99 @@
+"""Schemas for authentication, users, learner onboarding profiles, and accessibility."""
+
+from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel, EmailStr, Field
+
+from app.schemas.common import LanguageCode, ReadingComplexity, UserRole
+
+
+class RegisterRequest(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=120)
+    password: str = Field(min_length=8, max_length=128)
+    role: UserRole = "student"
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    token_type: str = "bearer"
+    user: "UserSummary"
+
+
+class UserSummary(BaseModel):
+    id: int
+    email: str
+    full_name: str
+    role: str
+    onboarding_completed: bool = False
+    preferred_language: str = "te"
+    created_at: datetime
+
+
+class LearnerProfileOut(BaseModel):
+    preferred_language: LanguageCode
+    education_level: str
+    subject_goal: str
+    reading_complexity: ReadingComplexity
+    daily_study_minutes: int
+    exam_date: Optional[str] = None
+    local_context_preference: str
+    onboarding_completed: bool
+    diagnostic_score: Optional[float] = None
+
+
+class OnboardingUpdateRequest(BaseModel):
+    preferred_language: LanguageCode = "te"
+    education_level: str = Field(min_length=2, max_length=50)
+    subject_goal: str = Field(min_length=2, max_length=120)
+    reading_complexity: ReadingComplexity = "beginner"
+    daily_study_minutes: int = Field(ge=5, le=480, default=30)
+    exam_date: Optional[str] = Field(default=None, max_length=20)
+    local_context_preference: str = Field(default="everyday_life", max_length=60)
+    text_to_speech: bool = False
+    larger_fonts: bool = False
+    font_scale: int = Field(ge=100, le=150, default=100)
+    line_spacing: float = Field(ge=1.3, le=2.2, default=1.6)
+    high_contrast: bool = False
+    dark_mode: bool = False
+    reduced_motion: bool = False
+    screen_reader_friendly: bool = True
+    captions: bool = True
+    simplified_reading_mode: bool = False
+
+
+class AccessibilityOut(BaseModel):
+    text_to_speech: bool
+    larger_fonts: bool
+    font_scale: int
+    line_spacing: float
+    high_contrast: bool
+    dark_mode: bool
+    reduced_motion: bool
+    screen_reader_friendly: bool
+    captions: bool
+    simplified_reading_mode: bool
+
+
+class AccessibilityUpdateRequest(BaseModel):
+    text_to_speech: Optional[bool] = None
+    larger_fonts: Optional[bool] = None
+    font_scale: Optional[int] = Field(default=None, ge=100, le=150)
+    line_spacing: Optional[float] = Field(default=None, ge=1.3, le=2.2)
+    high_contrast: Optional[bool] = None
+    dark_mode: Optional[bool] = None
+    reduced_motion: Optional[bool] = None
+    screen_reader_friendly: Optional[bool] = None
+    captions: Optional[bool] = None
+    simplified_reading_mode: Optional[bool] = None
