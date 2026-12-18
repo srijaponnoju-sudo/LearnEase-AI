@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="LearnEase AI Logo">
+  <rect width="64" height="64" rx="16" fill="#14213D"/>
+  <path d="M16 20c0-2.2 1.8-4 4-4h10c1.5 0 2.8.8 3.5 2 .7-1.2 2-2 3.5-2h10c2.2 0 4 1.8 4 4v24c0 1.7-1.3 3-3 3H36c-1.4 0-2.7.8-3.3 2-.2.4-.8.4-1 0-.6-1.2-1.9-2-3.3-2H19c-1.7 0-3-1.3-3-3V20z" fill="#FFFFFF"/>
+  <path d="M32 18v29" stroke="#14213D" stroke-width="2.5"/>
+  <circle cx="48" cy="16" r="7" fill="#0F9D91"/>
+  <path d="M48 12.5v7M44.5 16h7" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,17 @@
+{
+  "name": "LearnEase AI",
+  "short_name": "LearnEase",
+  "description": "Understand in your language. Learn at your pace. Improve every day.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F7F9FC",
+  "theme_color": "#14213D",
+  "icons": [
+    {
+      "src": "/icons/learnease-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

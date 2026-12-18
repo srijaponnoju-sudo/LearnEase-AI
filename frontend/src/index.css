@@ -1,0 +1,109 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-navy: #14213D;
+  --color-blue: #2563EB;
+  --color-teal: #0F9D91;
+  --color-bg: #F7F9FC;
+  --color-card: #FFFFFF;
+  --color-muted-bg: #EEF2F7;
+  --color-text: #182230;
+  --color-text-secondary: #667085;
+  --color-border: #E2E8F0;
+  --color-success: #16845B;
+  --color-warning: #D97706;
+  --color-error: #DC2626;
+  --font-scale: 100%;
+  --line-spacing: 1.6;
+}
+
+.dark {
+  --color-navy: #0B1324;
+  --color-blue: #60A5FA;
+  --color-teal: #2DD4BF;
+  --color-bg: #0F172A;
+  --color-card: #1E293B;
+  --color-muted-bg: #273449;
+  --color-text: #F1F5F9;
+  --color-text-secondary: #CBD5E1;
+  --color-border: #334155;
+  --color-success: #34D399;
+  --color-warning: #FBBF24;
+  --color-error: #F87171;
+}
+
+.high-contrast {
+  --color-navy: #000000;
+  --color-blue: #0044CC;
+  --color-teal: #006B5E;
+  --color-bg: #FFFFFF;
+  --color-card: #FFFFFF;
+  --color-muted-bg: #F1F1F1;
+  --color-text: #000000;
+  --color-text-secondary: #1A1A1A;
+  --color-border: #000000;
+  --color-success: #005A32;
+  --color-warning: #8A4B00;
+  --color-error: #A80000;
+}
+
+.dark.high-contrast {
+  --color-navy: #000000;
+  --color-blue: #7CC4FF;
+  --color-teal: #4EF2D8;
+  --color-bg: #000000;
+  --color-card: #0A0A0A;
+  --color-muted-bg: #171717;
+  --color-text: #FFFFFF;
+  --color-text-secondary: #E5E5E5;
+  --color-border: #FFFFFF;
+}
+
+html {
+  font-size: var(--font-scale);
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: 'Inter', 'Noto Sans Telugu', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+  line-height: var(--line-spacing);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Visible keyboard focus ring meeting WCAG 2.2 AA */
+*:focus-visible {
+  outline: 3px solid var(--color-blue);
+  outline-offset: 2px;
+}
+
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+.simplified-reading .prose-readable {
+  max-width: 65ch;
+  line-height: 1.85;
+  letter-spacing: 0.01em;
+}
+
+.card-surface {
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 0.875rem;
+}

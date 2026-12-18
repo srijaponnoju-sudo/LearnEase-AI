@@ -1,0 +1,445 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  Edit3,
+  FileText,
+  Flag,
+  Layers,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { apiRequest, ApiError } from '../lib/api';
+
+interface DocItem {
+  id: number;
+  title: string;
+  subject: string;
+  filename: string;
+  file_type: string;
+  language_detected: string;
+  page_count: number;
+  is_scanned: boolean;
+  ocr_used: boolean;
+  ocr_quality_warning: string | null;
+  extraction_confidence: number;
+  trust_status: string;
+  is_sample_demo: boolean;
+}
+
+interface PageItem {
+  page_number: number;
+  chapter_title: string;
+  cleaned_text: string;
+  extraction_confidence: number;
+  ocr_applied: boolean;
+  user_corrected: boolean;
+}
+
+interface ResourceItem {
+  id: number;
+  title: string;
+  resource_type: string;
+  language: string;
+  evidence_status: string;
+  ai_mode: string;
+  content: Record<string, unknown>;
+}
+
+const TRANSFORM_TYPES = [
+  ['summary', 'Chapter Summary'],
+  ['simple_explanation', 'Simple Explanation'],
+  ['important_points', 'Important Points'],
+  ['flashcards', 'Generate Flashcards'],
+  ['concept_bridge', 'AI Concept Bridge (6-Step)'],
+  ['local_context', 'Local Context Learning'],
+  ['mind_map', 'Mind / Concept Map'],
+  ['formula_sheet', 'Formula Sheet'],
+  ['glossary', 'Bilingual Glossary'],
+] as const;
+
+export const LibraryPage: React.FC = () => {
+  const { language, notify, t } = useApp();
+  const [docs, setDocs] = useState<DocItem[]>([]);
+  const [resources, setResources] = useState<ResourceItem[]>([]);
+  const [ocrCaps, setOcrCaps] = useState<{
+    tesseract_available: boolean;
+    supports_telugu: boolean;
+    supports_hindi: boolean;
+    installed_languages: string[];
+  } | null>(null);
+
+  const [selectedDoc, setSelectedDoc] = useState<DocItem | null>(null);
+  const [pages, setPages] = useState<PageItem[]>([]);
+  const [editingPage, setEditingPage] = useState<number | null>(null);
+  const [editText, setEditText] = useState('');
+
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadTitle, setUploadTitle] = useState('');
+  const [uploadSubject, setUploadSubject] = useState('Science');
+  const [uploading, setUploading] = useState(false);
+  const [transforming, setTransforming] = useState(false);
+
+  const loadAll = async () => {
+    try {
+      const [dList, rList, caps] = await Promise.all([
+        apiRequest<DocItem[]>('/documents'),
+        apiRequest<ResourceItem[]>('/library/resources'),
+        apiRequest<{
+          tesseract_available: boolean;
+          supports_telugu: boolean;
+          supports_hindi: boolean;
+          installed_languages: string[];
+        }>('/documents/ocr-capabilities'),
+      ]);
+      setDocs(dList);
+      setResources(rList);
+      setOcrCaps(caps);
+    } catch {
+      notify('Unable to load library online.', 'warning');
+    }
+  };
+
+  useEffect(() => {
+    void loadAll();
+  }, []);
+
+  const handleUpload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uploadFile) return;
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', uploadFile);
+      if (uploadTitle.trim()) fd.append('title', uploadTitle.trim());
+      fd.append('subject', uploadSubject.trim() || 'General');
+      const created = await apiRequest<DocItem>('/documents/upload', { method: 'POST', body: fd });
+      notify(`Uploaded '${created.title}' (${created.page_count} page(s)).`, 'success');
+      setUploadFile(null);
+      setUploadTitle('');
+      void loadAll();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Upload failed.', 'error');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const inspectDoc = async (doc: DocItem) => {
+    setSelectedDoc(doc);
+    const pList = await apiRequest<PageItem[]>(`/documents/${doc.id}/pages`);
+    setPages(pList);
+  };
+
+  const savePageFix = async (pageNum: number) => {
+    if (!selectedDoc) return;
+    await apiRequest(`/documents/${selectedDoc.id}/pages/${pageNum}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ corrected_text: editText }),
+    });
+    notify(`Page ${pageNum} corrected and re-indexed.`, 'success');
+    setEditingPage(null);
+    await inspectDoc(selectedDoc);
+  };
+
+  const handleTransform = async (rtype: string) => {
+    if (!selectedDoc) return;
+    setTransforming(true);
+    try {
+      await apiRequest('/library/transform', {
+        method: 'POST',
+        body: JSON.stringify({
+          document_id: selectedDoc.id,
+          resource_type: rtype,
+          language,
+        }),
+      });
+      notify(`Generated and saved ${rtype.replace('_', ' ')} to My Library.`, 'success');
+      void loadAll();
+    } catch {
+      notify('Could not transform content right now.', 'error');
+    } finally {
+      setTransforming(false);
+    }
+  };
+
+  const handleDeleteDoc = async (docId: number) => {
+    await apiRequest(`/documents/${docId}`, { method: 'DELETE' });
+    if (selectedDoc?.id === docId) setSelectedDoc(null);
+    notify('Document deleted.', 'info');
+    void loadAll();
+  };
+
+  const handleReportResource = async (resId: number) => {
+    await apiRequest('/content/report', {
+      method: 'POST',
+      body: JSON.stringify({
+        resource_type: 'generated_resource',
+        resource_id: resId,
+        reason: 'Flagged by learner for content accuracy review.',
+      }),
+    });
+    notify('Reported for review.', 'info');
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">{t.nav.library} & Document Intelligence</h1>
+          <p className="text-sm text-ink-secondary">
+            Upload PDF, PPTX, DOCX, TXT, or textbook images. Preserves page numbers, detects scanned pages, and saves study guides.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            await apiRequest('/documents/demo-seed', { method: 'POST' });
+            notify('Sample Demo Chapter ready.', 'success');
+            void loadAll();
+          }}
+          className="px-4 py-2 rounded-xl bg-brand-navy text-white text-sm font-semibold"
+        >
+          Add Sample Demo Textbook
+        </button>
+      </div>
+
+      {/* Honest OCR Capability Notice */}
+      {ocrCaps && (!ocrCaps.supports_telugu || !ocrCaps.supports_hindi) && (
+        <div className="card-surface p-4 border-l-4 border-l-status-warning flex items-start gap-3 text-sm">
+          <AlertTriangle className="w-5 h-5 text-status-warning shrink-0 mt-0.5" />
+          <div>
+            <strong>OCR Language Pack Notice:</strong> Local Tesseract has{' '}
+            <code>{ocrCaps.installed_languages.join(', ') || 'none'}</code> installed.{' '}
+            {!ocrCaps.supports_telugu && 'Telugu (tel) '}
+            {!ocrCaps.supports_hindi && 'Hindi (hin) '}
+            OCR pack is not installed locally — digital PDF/DOCX/PPTX Telugu & Hindi text extract accurately, while scanned Telugu/Hindi images trigger a quality warning with manual correction tools.
+          </div>
+        </div>
+      )}
+
+      {/* Upload Form */}
+      <section className="card-surface p-5">
+        <h2 className="font-bold text-base mb-3 flex items-center gap-2">
+          <Upload className="w-4 h-4 text-brand-blue" /> Upload Study Material
+        </h2>
+        <form onSubmit={handleUpload} className="grid sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label htmlFor="doc-file" className="block text-xs font-medium mb-1">
+              File (.pdf, .pptx, .docx, .txt, .png, .jpg)
+            </label>
+            <input
+              id="doc-file"
+              type="file"
+              accept=".pdf,.pptx,.docx,.txt,.md,.png,.jpg,.jpeg,.webp"
+              onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+              className="w-full text-xs"
+            />
+          </div>
+          <div>
+            <label htmlFor="doc-title" className="block text-xs font-medium mb-1">
+              Title (Optional)
+            </label>
+            <input
+              id="doc-title"
+              value={uploadTitle}
+              onChange={(e) => setUploadTitle(e.target.value)}
+              placeholder="e.g., Physics Chapter 2"
+              className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-surface-card text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="doc-subject" className="block text-xs font-medium mb-1">
+              Subject
+            </label>
+            <input
+              id="doc-subject"
+              value={uploadSubject}
+              onChange={(e) => setUploadSubject(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-surface-card text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={!uploadFile || uploading}
+            className="py-2.5 px-4 rounded-xl bg-brand-blue text-white text-sm font-semibold disabled:opacity-50"
+          >
+            {uploading ? 'Processing...' : 'Upload & Index'}
+          </button>
+        </form>
+      </section>
+
+      <div className="grid lg:grid-cols-2 gap-6">
+        {/* Document List */}
+        <section className="card-surface p-5 space-y-3">
+          <h2 className="font-bold text-base">Your Documents ({docs.length})</h2>
+          {docs.length === 0 ? (
+            <p className="text-sm text-ink-secondary">No documents yet. Upload one or load the Sample Demo Textbook.</p>
+          ) : (
+            docs.map((d) => (
+              <div
+                key={d.id}
+                className={`p-3.5 rounded-xl border transition-colors ${
+                  selectedDoc?.id === d.id
+                    ? 'border-brand-blue bg-blue-50/50 dark:bg-blue-950/20'
+                    : 'border-[var(--color-border)]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-sm flex items-center gap-2 flex-wrap">
+                      <FileText className="w-4 h-4 text-brand-blue" />
+                      <span>{d.title}</span>
+                      {d.is_sample_demo && (
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
+                          SAMPLE DEMO
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-ink-secondary mt-1">
+                      {d.subject} · {d.page_count} page(s) · Conf: {Math.round(d.extraction_confidence * 100)}% ·{' '}
+                      <span className="font-medium">{d.trust_status}</span>
+                    </div>
+                    {d.ocr_quality_warning && (
+                      <div className="text-xs text-status-warning mt-1">{d.ocr_quality_warning}</div>
+                    )}
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void inspectDoc(d)}
+                      className="px-2.5 py-1.5 rounded-lg bg-surface-muted text-xs font-semibold"
+                    >
+                      Inspect & Transform
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteDoc(d.id)}
+                      className="p-1.5 rounded-lg text-status-error hover:bg-surface-muted"
+                      aria-label={`Delete ${d.title}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+
+        {/* Page Inspector & Transformation Studio */}
+        <section className="card-surface p-5 space-y-4">
+          <h2 className="font-bold text-base flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-brand-teal" />
+            {selectedDoc ? `Transform & Preview: ${selectedDoc.title}` : 'Select a document to inspect or transform'}
+          </h2>
+          {selectedDoc && (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {TRANSFORM_TYPES.map(([type, label]) => (
+                  <button
+                    key={type}
+                    type="button"
+                    disabled={transforming}
+                    onClick={() => void handleTransform(type)}
+                    className="text-xs px-3 py-1.5 rounded-lg border border-[var(--color-border)] hover:border-brand-blue bg-surface-muted font-medium disabled:opacity-50"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                {pages.map((p) => (
+                  <div key={p.page_number} className="p-3 rounded-xl border border-[var(--color-border)] text-xs space-y-2">
+                    <div className="flex items-center justify-between font-semibold">
+                      <span>
+                        Page {p.page_number} — {p.chapter_title}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingPage(p.page_number);
+                          setEditText(p.cleaned_text);
+                        }}
+                        className="inline-flex items-center gap-1 text-brand-blue"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" /> Fix Text
+                      </button>
+                    </div>
+                    {editingPage === p.page_number ? (
+                      <div className="space-y-2">
+                        <textarea
+                          rows={4}
+                          value={editText}
+                          onChange={(e) => setEditText(e.target.value)}
+                          className="w-full p-2 rounded-lg border border-[var(--color-border)] bg-surface-card"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void savePageFix(p.page_number)}
+                            className="px-3 py-1 rounded-lg bg-status-success text-white font-semibold"
+                          >
+                            Save & Re-Index
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingPage(null)}
+                            className="px-3 py-1 rounded-lg border border-[var(--color-border)]"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-ink-secondary whitespace-pre-wrap">{p.cleaned_text.slice(0, 320)}...</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+
+      {/* Saved Generated Study Resources */}
+      <section className="card-surface p-5 space-y-3">
+        <h2 className="font-bold text-base flex items-center gap-2">
+          <Layers className="w-4 h-4 text-brand-blue" /> Saved Study Resources ({resources.length})
+        </h2>
+        {resources.length === 0 ? (
+          <p className="text-sm text-ink-secondary">Generate summaries, flashcards, Concept Bridges, or Local Context examples above.</p>
+        ) : (
+          <div className="grid md:grid-cols-2 gap-4">
+            {resources.map((r) => (
+              <article key={r.id} className="p-4 rounded-xl border border-[var(--color-border)] space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-semibold text-sm">{r.title}</h3>
+                    <div className="text-[11px] text-ink-secondary">
+                      {r.evidence_status} · {r.ai_mode} · {r.language.toUpperCase()}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleReportResource(r.id)}
+                    className="p-1.5 rounded hover:bg-surface-muted text-ink-secondary"
+                    title="Report inaccurate content"
+                    aria-label="Report inaccurate content"
+                  >
+                    <Flag className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <pre className="text-xs bg-surface-muted p-3 rounded-lg overflow-x-auto whitespace-pre-wrap">
+                  {JSON.stringify(r.content, null, 2)}
+                </pre>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};
