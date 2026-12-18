@@ -1,0 +1,547 @@
+"""Document upload validation, parsing, OCR detection/fallback, and semantic chunking."""
+
+import os
+import re
+import uuid
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import pymupdf
+import pytesseract
+from docx import Document as DocxDocument
+from fastapi import HTTPException, UploadFile, status
+from PIL import Image
+from pptx import Presentation
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.models.models import Document, DocumentChunk, DocumentPage
+from app.services.cross_lingual import detect_script_language, normalize_text, tokenize_multilingual
+
+
+ALLOWED_EXTENSIONS = {".pdf", ".pptx", ".ppt", ".docx", ".txt", ".md", ".png", ".jpg", ".jpeg", ".webp"}
+
+
+def get_ocr_capabilities() -> Dict[str, Any]:
+    """Inspect Tesseract binary and installed tessdata language packs honestly."""
+    settings = get_settings()
+    cmd = settings.tesseract_cmd
+    if cmd and Path(cmd).exists():
+        pytesseract.pytesseract.tesseract_cmd = cmd
+    try:
+        langs = pytesseract.get_languages(config="")
+        return {
+            "tesseract_available": True,
+            "installed_languages": langs,
+            "supports_english": "eng" in langs,
+            "supports_telugu": "tel" in langs,
+            "supports_hindi": "hin" in langs,
+        }
+    except Exception:  # noqa: BLE001
+        return {
+            "tesseract_available": False,
+            "installed_languages": [],
+            "supports_english": False,
+            "supports_telugu": False,
+            "supports_hindi": False,
+        }
+
+
+def _detect_chapter_heading(text: str, current_chapter: str) -> str:
+    for line in text.splitlines()[:10]:
+        stripped = line.strip()
+        if re.match(r"^(chapter|unit|lesson|module)\s+\d+[:.\-\s]*.*$", stripped, re.IGNORECASE):
+            return stripped[:200]
+        if re.match(r"^#{1,3}\s+.+$", stripped):
+            return stripped.lstrip("# ").strip()[:200]
+    return current_chapter
+
+
+def _detect_section(text: str) -> str:
+    for line in text.splitlines():
+        stripped = line.strip()
+        if re.match(r"^(section\s+\d+(\.\d+)*|\d+\.\d+)\s+.+$", stripped, re.IGNORECASE):
+            return stripped[:200]
+    return "General"
+
+
+def _run_ocr_on_image(image: Image.Image, preferred_lang: str) -> Tuple[str, float, Optional[str]]:
+    caps = get_ocr_capabilities()
+    if not caps["tesseract_available"]:
+        return (
+            "",
+            0.0,
+            "Tesseract OCR binary was not found on this machine. Please review or enter text manually.",
+        )
+
+    warnings: List[str] = []
+    lang_parts = []
+    if caps["supports_english"]:
+        lang_parts.append("eng")
+    if preferred_lang == "te":
+        if caps["supports_telugu"]:
+            lang_parts.append("tel")
+        else:
+            warnings.append("Telugu OCR language pack (tel.traineddata) is not installed; used English OCR only.")
+    elif preferred_lang == "hi":
+        if caps["supports_hindi"]:
+            lang_parts.append("hin")
+        else:
+            warnings.append("Hindi OCR language pack (hin.traineddata) is not installed; used English OCR only.")
+
+    lang_arg = "+".join(lang_parts) if lang_parts else "eng"
+    gray = image.convert("L")
+    data = pytesseract.image_to_data(gray, lang=lang_arg, output_type=pytesseract.Output.DICT)
+    words = []
+    confs = []
+    for txt, conf in zip(data.get("text", []), data.get("conf", [])):
+        t = (txt or "").strip()
+        if t:
+            words.append(t)
+        try:
+            c = float(conf)
+            if c >= 0:
+                confs.append(c / 100.0)
+        except (TypeError, ValueError):
+            pass
+
+    raw_text = pytesseract.image_to_string(gray, lang=lang_arg)
+    avg_conf = round(sum(confs) / len(confs), 3) if confs else (0.5 if raw_text.strip() else 0.0)
+    if avg_conf < 0.65:
+        warnings.append(
+            f"OCR extraction confidence is low ({avg_conf:.0%}). Please preview and correct extracted page text before generating study guides."
+        )
+    return normalize_text(raw_text), avg_conf, (" ".join(warnings) if warnings else None)
+
+
+def _extract_pages_from_file(
+    file_path: Path, ext: str, preferred_lang: str
+) -> Tuple[List[Dict[str, Any]], bool, bool, Optional[str], float]:
+    """Extract page-level text and metadata across PDF, PPTX, DOCX, TXT/MD, and images."""
+    pages: List[Dict[str, Any]] = []
+    is_scanned = False
+    ocr_used = False
+    warnings: List[str] = []
+    current_chapter = "Chapter 1"
+
+    if ext == ".pdf":
+        doc = pymupdf.open(str(file_path))
+        try:
+            if len(doc) == 0:
+                raise HTTPException(status_code=422, detail="Uploaded PDF contains zero pages.")
+            for idx, page in enumerate(doc, start=1):
+                extracted = normalize_text(page.get_text("text"))
+                ocr_applied = False
+                conf = 0.98
+                if len(extracted) < 30:
+                    # Likely scanned image page -> OCR fallback
+                    is_scanned = True
+                    pix = page.get_pixmap(dpi=200)
+                    img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                    ocr_text, ocr_conf, ocr_warn = _run_ocr_on_image(img, preferred_lang)
+                    ocr_used = True
+                    ocr_applied = True
+                    conf = ocr_conf
+                    if ocr_warn and ocr_warn not in warnings:
+                        warnings.append(ocr_warn)
+                    extracted = ocr_text
+                current_chapter = _detect_chapter_heading(extracted, current_chapter)
+                pages.append(
+                    {
+                        "page_number": idx,
+                        "chapter_title": current_chapter,
+                        "raw_text": extracted,
+                        "cleaned_text": extracted,
+                        "extraction_confidence": conf,
+                        "ocr_applied": ocr_applied,
+                    }
+                )
+        finally:
+            doc.close()
+
+    elif ext in {".pptx", ".ppt"}:
+        if ext == ".ppt":
+            raise HTTPException(
+                status_code=422,
+                detail="Legacy binary .ppt is not supported without LibreOffice; please convert to .pptx or .pdf.",
+            )
+        prs = Presentation(str(file_path))
+        for idx, slide in enumerate(prs.slides, start=1):
+            parts = []
+            for shape in slide.shapes:
+                if shape.has_text_frame and shape.text_frame.text.strip():
+                    parts.append(shape.text_frame.text.strip())
+            if slide.has_notes_slide and slide.notes_slide.notes_text_frame:
+                notes = slide.notes_slide.notes_text_frame.text.strip()
+                if notes:
+                    parts.append(f"Notes: {notes}")
+            cleaned = normalize_text("\n".join(parts))
+            current_chapter = _detect_chapter_heading(cleaned, f"Slide {idx}")
+            pages.append(
+                {
+                    "page_number": idx,
+                    "chapter_title": current_chapter,
+                    "raw_text": cleaned,
+                    "cleaned_text": cleaned,
+                    "extraction_confidence": 0.96,
+                    "ocr_applied": False,
+                }
+            )
+
+    elif ext == ".docx":
+        docx = DocxDocument(str(file_path))
+        blocks = [p.text.strip() for p in docx.paragraphs if p.text and p.text.strip()]
+        if not blocks:
+            raise HTTPException(status_code=422, detail="Uploaded DOCX file has no readable text paragraphs.")
+        # Group into ~350-word logical pages preserving heading boundaries
+        buf: List[str] = []
+        word_count = 0
+        page_num = 1
+        for blk in blocks:
+            buf.append(blk)
+            word_count += len(blk.split())
+            if word_count >= 350:
+                joined = normalize_text("\n".join(buf))
+                current_chapter = _detect_chapter_heading(joined, current_chapter)
+                pages.append(
+                    {
+                        "page_number": page_num,
+                        "chapter_title": current_chapter,
+                        "raw_text": joined,
+                        "cleaned_text": joined,
+                        "extraction_confidence": 0.97,
+                        "ocr_applied": False,
+                    }
+                )
+                buf = []
+                word_count = 0
+                page_num += 1
+        if buf:
+            joined = normalize_text("\n".join(buf))
+            current_chapter = _detect_chapter_heading(joined, current_chapter)
+            pages.append(
+                {
+                    "page_number": page_num,
+                    "chapter_title": current_chapter,
+                    "raw_text": joined,
+                    "cleaned_text": joined,
+                    "extraction_confidence": 0.97,
+                    "ocr_applied": False,
+                }
+            )
+
+    elif ext in {".txt", ".md"}:
+        raw = file_path.read_text(encoding="utf-8", errors="replace")
+        cleaned = normalize_text(raw)
+        if not cleaned:
+            raise HTTPException(status_code=422, detail="Uploaded text file is empty.")
+        paragraphs = [p.strip() for p in cleaned.split("\n\n") if p.strip()]
+        buf = []
+        words = 0
+        page_num = 1
+        for para in paragraphs:
+            buf.append(para)
+            words += len(para.split())
+            if words >= 350:
+                joined = "\n\n".join(buf)
+                current_chapter = _detect_chapter_heading(joined, current_chapter)
+                pages.append(
+                    {
+                        "page_number": page_num,
+                        "chapter_title": current_chapter,
+                        "raw_text": joined,
+                        "cleaned_text": joined,
+                        "extraction_confidence": 1.0,
+                        "ocr_applied": False,
+                    }
+                )
+                buf = []
+                words = 0
+                page_num += 1
+        if buf:
+            joined = "\n\n".join(buf)
+            current_chapter = _detect_chapter_heading(joined, current_chapter)
+            pages.append(
+                {
+                    "page_number": page_num,
+                    "chapter_title": current_chapter,
+                    "raw_text": joined,
+                    "cleaned_text": joined,
+                    "extraction_confidence": 1.0,
+                    "ocr_applied": False,
+                }
+            )
+
+    elif ext in {".png", ".jpg", ".jpeg", ".webp"}:
+        is_scanned = True
+        ocr_used = True
+        with Image.open(file_path) as img:
+            ocr_text, ocr_conf, ocr_warn = _run_ocr_on_image(img, preferred_lang)
+        if ocr_warn:
+            warnings.append(ocr_warn)
+        pages.append(
+            {
+                "page_number": 1,
+                "chapter_title": "Uploaded Image Page 1",
+                "raw_text": ocr_text,
+                "cleaned_text": ocr_text,
+                "extraction_confidence": ocr_conf,
+                "ocr_applied": True,
+            }
+        )
+
+    if not pages:
+        raise HTTPException(status_code=422, detail="Could not extract any pages from this file.")
+
+    avg_conf = round(sum(p["extraction_confidence"] for p in pages) / len(pages), 3)
+    if all(not p["cleaned_text"].strip() for p in pages):
+        warnings.append(
+            "No text could be extracted automatically. You can manually add or correct page text in the document preview."
+        )
+    return pages, is_scanned, ocr_used, (" ".join(warnings) if warnings else None), avg_conf
+
+
+def chunk_pages(pages: List[Dict[str, Any]], max_words: int = 180, overlap_words: int = 35) -> List[Dict[str, Any]]:
+    """Split pages into overlapping semantic chunks preserving page, chapter, section, and confidence."""
+    chunks: List[Dict[str, Any]] = []
+    chunk_idx = 0
+
+    for p in pages:
+        text = (p["cleaned_text"] or "").strip()
+        if not text:
+            continue
+        section = _detect_section(text)
+        sentences = re.split(r"(?<=[.!?।\n])\s+", text)
+        current_words: List[str] = []
+
+        for sent in sentences:
+            s_words = sent.split()
+            if not s_words:
+                continue
+            if len(current_words) + len(s_words) > max_words and current_words:
+                chunk_text = " ".join(current_words).strip()
+                chunks.append(
+                    {
+                        "page_number": p["page_number"],
+                        "chapter": p["chapter_title"],
+                        "section": section,
+                        "chunk_index": chunk_idx,
+                        "content": chunk_text,
+                        "language": detect_script_language(chunk_text),
+                        "extraction_confidence": p["extraction_confidence"],
+                        "token_estimate": len(tokenize_multilingual(chunk_text)),
+                    }
+                )
+                chunk_idx += 1
+                current_words = current_words[-overlap_words:] if overlap_words > 0 else []
+            current_words.extend(s_words)
+
+        if current_words:
+            chunk_text = " ".join(current_words).strip()
+            chunks.append(
+                {
+                    "page_number": p["page_number"],
+                    "chapter": p["chapter_title"],
+                    "section": section,
+                    "chunk_index": chunk_idx,
+                    "content": chunk_text,
+                    "language": detect_script_language(chunk_text),
+                    "extraction_confidence": p["extraction_confidence"],
+                    "token_estimate": len(tokenize_multilingual(chunk_text)),
+                }
+            )
+            chunk_idx += 1
+
+    return chunks
+
+
+async def ingest_uploaded_document(
+    db: Session,
+    *,
+    owner_id: int,
+    file: UploadFile,
+    title: Optional[str],
+    subject: str,
+    preferred_lang: str,
+) -> Document:
+    """Validate, store, parse, chunk, and persist an uploaded learning document."""
+    settings = get_settings()
+    safe_name = Path(file.filename or "upload.txt").name
+    ext = Path(safe_name).suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported file type '{ext}'. Supported types: {', '.join(sorted(ALLOWED_EXTENSIONS))}",
+        )
+
+    content = await file.read()
+    if len(content) == 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty.")
+    if len(content) > settings.max_upload_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File exceeds maximum limit of {settings.max_upload_size_mb} MB.",
+        )
+
+    # Magic byte check for PDFs
+    if ext == ".pdf" and not content.lstrip().startswith(b"%PDF"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid PDF signature.")
+
+    user_dir = settings.storage_dir / "uploads" / str(owner_id)
+    user_dir.mkdir(parents=True, exist_ok=True)
+    stored_path = user_dir / f"{uuid.uuid4().hex}{ext}"
+    stored_path.write_bytes(content)
+
+    try:
+        pages, is_scanned, ocr_used, warning, avg_conf = _extract_pages_from_file(
+            stored_path, ext, preferred_lang
+        )
+    except HTTPException:
+        stored_path.unlink(missing_ok=True)
+        raise
+    except Exception as exc:  # noqa: BLE001
+        stored_path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Could not parse uploaded document safely: {type(exc).__name__}",
+        ) from exc
+
+    full_sample = " ".join(p["cleaned_text"] for p in pages[:3])
+    detected_lang = detect_script_language(full_sample)
+    trust_status = "awaiting_review" if (ocr_used and avg_conf < 0.75) else "source_verified"
+
+    doc = Document(
+        owner_id=owner_id,
+        title=(title or Path(safe_name).stem).strip()[:250],
+        subject=subject.strip()[:120] or "General",
+        filename=safe_name,
+        file_type=ext.lstrip("."),
+        file_size_bytes=len(content),
+        storage_path=str(stored_path),
+        language_detected=detected_lang,
+        page_count=len(pages),
+        is_scanned=is_scanned,
+        ocr_used=ocr_used,
+        ocr_quality_warning=warning,
+        extraction_confidence=avg_conf,
+        trust_status=trust_status,
+        is_sample_demo=False,
+    )
+    db.add(doc)
+    db.flush()
+
+    for p in pages:
+        db.add(
+            DocumentPage(
+                document_id=doc.id,
+                page_number=p["page_number"],
+                chapter_title=p["chapter_title"],
+                raw_text=p["raw_text"],
+                cleaned_text=p["cleaned_text"],
+                extraction_confidence=p["extraction_confidence"],
+                ocr_applied=p["ocr_applied"],
+            )
+        )
+
+    for ch in chunk_pages(pages):
+        db.add(DocumentChunk(document_id=doc.id, **ch))
+
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+def create_sample_demo_document(db: Session, owner_id: int) -> Document:
+    """Create a clearly labeled sample textbook chapter for Demo Mode and guided onboarding."""
+    from app.services.sample_content import SAMPLE_DEMO_CHAPTERS
+
+    existing = db.scalar(
+        select(Document).where(
+            Document.owner_id == owner_id,
+            Document.is_sample_demo.is_(True),
+            Document.is_deleted.is_(False),
+        )
+    )
+    if existing is not None:
+        return existing
+
+    doc = Document(
+        owner_id=owner_id,
+        title="Sample Foundation Textbook (Demo Mode)",
+        subject="Core STEM Foundations",
+        filename="learnease_sample_foundations.txt",
+        file_type="txt",
+        file_size_bytes=sum(len(c["text"].encode("utf-8")) for c in SAMPLE_DEMO_CHAPTERS),
+        storage_path="builtin://sample_demo_chapter",
+        language_detected="en",
+        page_count=len(SAMPLE_DEMO_CHAPTERS),
+        is_scanned=False,
+        ocr_used=False,
+        ocr_quality_warning=None,
+        extraction_confidence=1.0,
+        trust_status="source_verified",
+        is_sample_demo=True,
+        is_approved_library=True,
+    )
+    db.add(doc)
+    db.flush()
+
+    pages = []
+    for ch in SAMPLE_DEMO_CHAPTERS:
+        p = {
+            "page_number": ch["page_number"],
+            "chapter_title": ch["chapter_title"],
+            "raw_text": ch["text"],
+            "cleaned_text": ch["text"],
+            "extraction_confidence": 1.0,
+            "ocr_applied": False,
+        }
+        pages.append(p)
+        db.add(DocumentPage(document_id=doc.id, **p))
+
+    for ch_chunk in chunk_pages(pages):
+        db.add(DocumentChunk(document_id=doc.id, **ch_chunk))
+
+    db.commit()
+    db.refresh(doc)
+    return doc
+
+
+def update_page_text_and_rechunk(
+    db: Session, doc: Document, page_number: int, corrected_text: str
+) -> DocumentPage:
+    """Allow a learner to correct poor OCR text on a page and rebuild document chunks."""
+    page = db.scalar(
+        select(DocumentPage).where(DocumentPage.document_id == doc.id, DocumentPage.page_number == page_number)
+    )
+    if page is None:
+        raise HTTPException(status_code=404, detail="Page not found.")
+
+    cleaned = normalize_text(corrected_text)
+    page.cleaned_text = cleaned
+    page.extraction_confidence = 1.0
+    page.user_corrected = True
+
+    all_pages = db.scalars(
+        select(DocumentPage).where(DocumentPage.document_id == doc.id).order_by(DocumentPage.page_number)
+    ).all()
+    page_dicts = [
+        {
+            "page_number": p.page_number,
+            "chapter_title": p.chapter_title,
+            "cleaned_text": p.cleaned_text,
+            "extraction_confidence": p.extraction_confidence,
+        }
+        for p in all_pages
+    ]
+
+    db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc.id))
+    for ch in chunk_pages(page_dicts):
+        db.add(DocumentChunk(document_id=doc.id, **ch))
+
+    doc.extraction_confidence = round(sum(p["extraction_confidence"] for p in page_dicts) / len(page_dicts), 3)
+    doc.trust_status = "human_reviewed"
+    db.commit()
+    db.refresh(page)
+    return page
