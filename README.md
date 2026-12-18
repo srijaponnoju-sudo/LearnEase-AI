@@ -1,0 +1,80 @@
+# LearnEase AI
+
+**Understand in your language. Learn at your pace. Improve every day.**
+
+An Adaptive, Multilingual, Accessible, Offline-First, and Gamified Learning Ecosystem engineered for the **GHCI 2027 Accessible Learning** problem statement.
+
+---
+
+## 1. Problem Statement & Target Learners
+Millions of learners—especially Telugu-medium, Hindi-medium, and first-generation college students—face severe barriers when core educational textbooks, assignments, and technical terms exist primarily in English, alongside limited personal mentorship, low/intermittent internet connectivity, reading difficulties, and varied learning speeds.
+
+LearnEase AI is **not a generic PDF chatbot**. It supports the complete learning cycle:
+`UNDERSTAND → PERSONALISE → EXPLAIN → PRACTISE → EVALUATE → DIAGNOSE → IMPROVE → REMEMBER → MASTER`
+
+## 2. Core Features Implemented
+- **Multilingual & Cross-Lingual Experience (`te`, `en`, `hi`)**: Interface localization in Telugu, Hindi, and English; ask questions in Telugu or mixed Tenglish over English textbooks and receive cited explanations preserving essential technical terms.
+- **Document Intelligence & Honest OCR Fallback**: Supports `.pdf` (PyMuPDF), `.pptx` (python-pptx), `.docx` (python-docx), `.txt`/`.md`, and images (`.png`/`.jpg`/`.webp`). Automatically detects scanned pages, invokes Tesseract OCR, inspects installed `tessdata` packs honestly (warning if `tel`/`hin` packs are absent locally), and allows manual page-text correction and re-indexing.
+- **Evidence-Grounded Hybrid RAG Tutor**: Combines FAISS dense similarity + BM25 lexical matching + cross-lingual STEM lexicon expansion + Reciprocal Rank Fusion (RRF), 5 selectable teaching personalities (`patient`, `visual`, `exam_coach`, `socratic`, `practical`), strict prompt-injection chunk isolation, and insufficient-evidence abstention (never fabricates citations).
+- **Content Transformation & Trust Status**: Generates summaries, simple explanations, flashcards, 6-step Concept Bridges, Local Context analogies (markets, agriculture, household, etc.), Mind Maps, Formula Sheets, and Bilingual Glossaries with content reporting.
+- **Adaptive Learning, Knowledge Graph & Planners**: Transparent 5-component mastery estimator, dynamic difficulty adjustment (`1–5`), NetworkX prerequisite knowledge graph, SM-2-style forgetting predictor, smart 7-day study planner with missed-task rescheduling.
+- **Teach-Back AI & Mistake Detective**: Evaluates learner explanations in Telugu/Hindi/English (guarding against fluent nonsense without conceptual keywords), logs structured `MisconceptionRecord` diagnostics, and evaluates descriptive answers with partial credit.
+- **Japan-Inspired & Engagement Modules**: Kaizen AI daily micro-targets, Hansei post-session reflections, Shuhari (`Shu`/`Ha`/`Ri`) progression, 4-column accessible Kanban board, XP/Level/Coins (non-monetary cosmetics & hints only), Badges, Daily Missions, and a modular **28-Game Educational Engine** + Puzzle/Riddle generator.
+- **Accessibility (WCAG 2.2 AA Oriented) & Offline-First PWA**: Light/Dark/High-Contrast modes, font scaling (`100%–150%`), line-spacing slider, reduced-motion, simplified reading mode, browser TTS/STT capability detection, Service Worker shell caching, IndexedDB offline packs/quizzes, and deduplicated offline sync (`client_event_id`).
+- **Role-Based Security & Consent-Gated Teacher Space**: JWT auth, `bcrypt` hashing, per-user document ownership checks, student consent required before mentor progress access, and personal data deletion.
+
+## 3. Architecture & Technology Stack
+- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Recharts, `idb` (IndexedDB), Service Worker PWA, Vitest + React Testing Library.
+- **Backend**: Python 3.10+, FastAPI, Pydantic v2, SQLAlchemy 2.0, Alembic (SQLite local default, PostgreSQL/Supabase ready via `DATABASE_URL`).
+- **Document & AI/RAG**: PyMuPDF (`pymupdf`), `python-pptx`, `python-docx`, `pytesseract`, `faiss-cpu`, `rank-bm25`, `scikit-learn`, `networkx`, `httpx` (pluggable `GeminiProvider`, `GroqProvider`, and labeled `DeterministicFallback`).
+
+## 4. Local Setup Instructions
+
+### Prerequisites
+- Python `3.10+`
+- Node.js `20+` and `npm`
+- Optional: Tesseract OCR (`C:\Program Files\Tesseract-OCR\tesseract.exe`) for scanned PDFs/images
+- Optional: Free-tier `GEMINI_API_KEY` or `GROQ_API_KEY` in `.env` (leave blank to run Deterministic Sample/Offline Mode)
+
+### Environment Configuration
+```powershell
+Copy-Item .env.example .env
+```
+
+### Backend Setup & Run
+```powershell
+python -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+Push-Location backend
+.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+```
+
+### Frontend Setup & Run
+```powershell
+npm --prefix frontend install
+npm --prefix frontend run dev
+```
+Open `http://localhost:5173`. Use **Load Sample Demo Textbook** during onboarding or in **My Library** to run the guided vertical slice immediately.
+
+## 5. Testing & Evaluation
+```powershell
+# Backend unit & integration tests
+backend\.venv\Scripts\python.exe -m pytest backend\tests -v
+
+# Cross-lingual RAG evaluation benchmark
+backend\.venv\Scripts\python.exe scripts\eval_rag.py
+
+# Frontend tests & production build
+npm --prefix frontend test
+npm --prefix frontend run build
+```
+
+## 6. Documentation Index
+All product, architecture, database, API, RAG, adaptive, accessibility, offline, security, testing, deployment, pilot, and demo documentation lives in [`docs/`](docs/FEATURE_REGISTER.md).
+
+## 7. Known Limitations & Roadmap
+See [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and [ROADMAP.md](docs/ROADMAP.md) for current constraints (including missing local Telugu/Hindi Tesseract tessdata packs and deterministic fallback behavior when API keys are absent).
+
+## 8. Contributing & License
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [LICENSE](LICENSE).
