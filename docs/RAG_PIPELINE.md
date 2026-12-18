@@ -16,4 +16,4 @@
 - **MRR**: `1.0`
 - **Top-1 Citation Accuracy**: `1.0`
 - **Abstention Accuracy**: `1.0`
-- **Average Latency**: `41.23 ms`
+- **Average Latency**: `45.32 ms`

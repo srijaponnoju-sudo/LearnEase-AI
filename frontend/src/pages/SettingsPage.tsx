@@ -5,14 +5,22 @@ import { useApp } from '../context/AppContext';
 import { apiRequest } from '../lib/api';
 
 export const SettingsPage: React.FC = () => {
-  const { user, logout, notify, t } = useApp();
+  const { user, logout, notify, t, setLanguage, refreshUser } = useApp();
   const navigate = useNavigate();
   const [profile, setProfile] = useState<{
+    preferred_name?: string;
     preferred_language: 'te' | 'en' | 'hi';
+    additional_languages?: string[];
+    education_level_id?: string | null;
     education_level: string;
+    board_id?: string | null;
+    class_or_year?: string | null;
+    stream_id?: string | null;
+    selected_subjects?: string[];
     subject_goal: string;
     reading_complexity: 'beginner' | 'intermediate' | 'advanced';
     daily_study_minutes: number;
+    exam_date?: string | null;
     local_context_preference: string;
   } | null>(null);
   const [aiStatus, setAiStatus] = useState<{
@@ -40,6 +48,8 @@ export const SettingsPage: React.FC = () => {
       method: 'PUT',
       body: JSON.stringify(profile),
     });
+    setLanguage(profile.preferred_language);
+    await refreshUser();
     notify('Profile preferences saved.', 'success');
   };
 
@@ -120,7 +130,26 @@ export const SettingsPage: React.FC = () => {
               <select
                 id="set-edu"
                 value={profile.education_level}
-                onChange={(e) => setProfile({ ...profile, education_level: e.target.value })}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const stageMap: Record<string, string> = {
+                    'Nursery to Class 5': 'nursery_primary',
+                    'Class 6 to 10 (SSC)': 'school_6_10',
+                    'Class 6 to 10 (CBSE)': 'school_6_10',
+                    'Intermediate MPC': 'intermediate',
+                    'Intermediate BiPC': 'intermediate',
+                    'Intermediate CEC / MEC': 'intermediate',
+                    'Diploma CSE / ECE / EEE / Mech / Civil': 'diploma',
+                    'B.Tech CSE / IT / AI-DS': 'btech',
+                    'B.Tech ECE / EEE / Mech / Civil': 'btech',
+                    'Postgraduate / Independent': 'postgraduate',
+                  };
+                  setProfile({
+                    ...profile,
+                    education_level: val,
+                    education_level_id: stageMap[val] ?? profile.education_level_id ?? null,
+                  });
+                }}
                 className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] text-sm"
               >
                 <option value="Nursery to Class 5">Nursery to Class 5 (Primary)</option>
@@ -134,6 +163,13 @@ export const SettingsPage: React.FC = () => {
                 <option value="B.Tech ECE / EEE / Mech / Civil">B.Tech Core Engineering (ECE/EEE/Mech/Civil)</option>
                 <option value="Postgraduate / Independent">Postgraduate / Independent</option>
               </select>
+              <button
+                type="button"
+                onClick={() => navigate('/onboarding')}
+                className="mt-1.5 text-xs text-[var(--color-accent)] hover:underline font-medium"
+              >
+                Need to switch stream, class, or subject checkboxes? Re-run Guided Stream Setup
+              </button>
             </div>
             <div>
               <label htmlFor="set-goal" className="block text-xs font-medium mb-1">

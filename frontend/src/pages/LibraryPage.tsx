@@ -57,6 +57,8 @@ interface ResourceItem {
 const TRANSFORM_TYPES = [
   ['summary', 'Chapter Summary'],
   ['simple_explanation', 'Simple Explanation'],
+  ['detailed_explanation', 'Detailed Explanation'],
+  ['worked_example', 'Worked Example'],
   ['important_points', 'Important Points'],
   ['flashcards', 'Generate Flashcards'],
   ['concept_bridge', 'AI Concept Bridge (6-Step)'],
@@ -223,6 +225,34 @@ export const LibraryPage: React.FC = () => {
             <option value="intermediate">Intermediate (MPC / BiPC / CEC)</option>
             <option value="diploma">Diploma / Polytechnic (All Branches)</option>
             <option value="btech">B.Tech Engineering (All Branches)</option>
+          </select>
+          <select
+            aria-label="Choose discipline sample to seed"
+            onChange={async (e) => {
+              const subj = e.target.value;
+              if (!subj) return;
+              await apiRequest(`/documents/demo-seed?subject=${encodeURIComponent(subj)}`, {
+                method: 'POST',
+              });
+              notify(`${subj} curated lesson added to your Library!`, 'success');
+              void loadAll();
+              e.target.value = '';
+            }}
+            className="px-3 py-2 rounded-xl border border-[var(--color-border)] text-sm font-medium"
+            defaultValue=""
+          >
+            <option value="" disabled>
+              + Load Subject Sample...
+            </option>
+            <option value="Mathematics">Mathematics (Linear Equations)</option>
+            <option value="Physics">Physics (Newton's Laws)</option>
+            <option value="Chemistry">Chemistry (Atomic Structure)</option>
+            <option value="Biology">Biology (Human Digestive System)</option>
+            <option value="History">History (Indian Freedom Movement)</option>
+            <option value="Geography">Geography (Water Cycle)</option>
+            <option value="Computer Science">Computer Science (Data Structures)</option>
+            <option value="Database Management Systems">B.Tech Engineering (DBMS)</option>
+            <option value="Primary Mathematics">Primary Mathematics (Nursery–Class 5)</option>
           </select>
         </div>
       </div>
