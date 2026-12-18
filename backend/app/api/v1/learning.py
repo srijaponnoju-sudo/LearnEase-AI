@@ -44,14 +44,34 @@ from app.services.evaluation_service import (
     evaluate_teach_back,
 )
 from app.services.knowledge_graph import export_graph_with_mastery
+from app.services.curriculum_catalog import (
+    CURRICULUM_TREE,
+    get_all_practice_questions,
+    get_diagnostic_for_stage,
+    get_stage_for_education_level,
+)
 from app.services.sample_content import DIAGNOSTIC_BANK
 
 
 router = APIRouter(tags=["adaptive-learning"])
 
 
+@router.get("/curriculum/catalog")
+def get_curriculum_catalog() -> list:
+    return CURRICULUM_TREE
+
+
 @router.get("/assessments/diagnostic", response_model=List[AssessmentQuestionOut])
-def get_diagnostic_questions(current_user: User = Depends(get_current_user)) -> List[AssessmentQuestionOut]:
+def get_diagnostic_questions(
+    stage_id: str = "",
+    current_user: User = Depends(get_current_user),
+) -> List[AssessmentQuestionOut]:
+    resolved_stage = stage_id or (
+        get_stage_for_education_level(current_user.learner_profile.education_level)
+        if current_user.learner_profile
+        else "school_6_10"
+    )
+    bank = get_diagnostic_for_stage(resolved_stage) or DIAGNOSTIC_BANK
     return [
         AssessmentQuestionOut(
             question_id=q["question_id"],
@@ -64,14 +84,19 @@ def get_diagnostic_questions(current_user: User = Depends(get_current_user)) -> 
             hint=q["hint"],
             source_page=q["source_page"],
         )
-        for q in DIAGNOSTIC_BANK
+        for q in bank
     ]
 
 
 @router.get("/assessments/practice-bank")
 def get_practice_questions(
-    topic: str = "", difficulty: int = 1, current_user: User = Depends(get_current_user)
+    topic: str = "",
+    stage_id: str = "",
+    difficulty: int = 1,
+    current_user: User = Depends(get_current_user),
 ) -> list:
+    bank = get_diagnostic_for_stage(stage_id) if stage_id else get_all_practice_questions()
+    combined = bank + [q for q in DIAGNOSTIC_BANK if all(q["question_id"] != x["question_id"] for x in bank)]
     items = [
         {
             "question_id": q["question_id"],
@@ -85,24 +110,10 @@ def get_practice_questions(
             "hint": q["hint"],
             "source_page": q["source_page"],
         }
-        for q in DIAGNOSTIC_BANK
-        if (not topic or topic.lower() in q["topic"].lower())
+        for q in combined
+        if (not topic or topic.lower() in q["topic"].lower() or topic.lower() in q["subject"].lower())
     ]
-    return items or [
-        {
-            "question_id": q["question_id"],
-            "topic": q["topic"],
-            "subject": q["subject"],
-            "difficulty": q["difficulty"],
-            "question_type": q["question_type"],
-            "question_text": q["question_text"],
-            "options": q["options"],
-            "expected_answer": q["expected_answer"],
-            "hint": q["hint"],
-            "source_page": q["source_page"],
-        }
-        for q in DIAGNOSTIC_BANK
-    ]
+    return items or combined
 
 
 @router.post("/assessments/submit", response_model=AssessmentSubmitResponse)

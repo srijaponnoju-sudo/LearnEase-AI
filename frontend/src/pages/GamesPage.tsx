@@ -263,9 +263,7 @@ export const GamesPage: React.FC = () => {
                   type="button"
                   onClick={() => setSelectedAns(opt)}
                   className={`p-3 rounded-xl border text-left text-sm ${
-                    selectedAns === opt
-                      ? 'border-brand-blue bg-blue-50 dark:bg-blue-950/30 font-semibold'
-                      : 'border-[var(--color-border)]'
+                    selectedAns === opt ? 'border-brand-blue tint-blue font-semibold' : 'border-[var(--color-border)]'
                   }`}
                 >
                   {opt}
@@ -308,9 +306,7 @@ export const GamesPage: React.FC = () => {
             <div
               role="status"
               className={`p-3.5 rounded-xl border text-sm font-medium ${
-                feedback.correct
-                  ? 'border-status-success bg-emerald-50 dark:bg-emerald-950/30 text-status-success'
-                  : 'border-status-warning bg-amber-50 dark:bg-amber-950/30 text-status-warning'
+                feedback.correct ? 'border-status-success tint-emerald' : 'border-status-warning tint-amber'
               }`}
             >
               {feedback.message}
@@ -381,7 +377,7 @@ export const GamesPage: React.FC = () => {
             <button
               type="button"
               onClick={() => void launchGame(g)}
-              className="w-full py-2 rounded-xl bg-surface-muted hover:bg-brand-navy hover:text-white text-xs font-semibold transition-colors"
+              className="w-full py-2 rounded-xl bg-surface-muted hover:bg-brand-blue hover:text-white text-xs font-semibold transition-colors"
             >
               Play Game
             </button>

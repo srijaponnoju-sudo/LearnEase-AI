@@ -38,6 +38,13 @@ export const AnalyticsPage: React.FC = () => {
     );
   }
 
+  const tooltipStyle = {
+    backgroundColor: 'var(--color-card)',
+    borderColor: 'var(--color-border)',
+    color: 'var(--color-text)',
+    borderRadius: '0.75rem',
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -46,27 +53,27 @@ export const AnalyticsPage: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="card-surface p-4">
+        <div className="card-interactive p-4">
           <div className="text-xs text-ink-secondary">Quizzes Completed</div>
-          <div className="text-2xl font-bold mt-1">{data.summary.assessments_completed}</div>
+          <div className="text-2xl font-extrabold mt-1">{data.summary.assessments_completed}</div>
         </div>
-        <div className="card-surface p-4">
+        <div className="card-interactive p-4">
           <div className="text-xs text-ink-secondary">Teach-Back Sessions</div>
-          <div className="text-2xl font-bold mt-1">{data.summary.teach_backs_completed}</div>
+          <div className="text-2xl font-extrabold mt-1">{data.summary.teach_backs_completed}</div>
         </div>
-        <div className="card-surface p-4">
+        <div className="card-interactive p-4">
           <div className="text-xs text-ink-secondary">Games Finished</div>
-          <div className="text-2xl font-bold mt-1">{data.summary.games_completed}</div>
+          <div className="text-2xl font-extrabold mt-1">{data.summary.games_completed}</div>
         </div>
-        <div className="card-surface p-4">
+        <div className="card-interactive p-4">
           <div className="text-xs text-ink-secondary">Documents Indexed</div>
-          <div className="text-2xl font-bold mt-1">{data.summary.documents_uploaded}</div>
+          <div className="text-2xl font-extrabold mt-1">{data.summary.documents_uploaded}</div>
         </div>
       </div>
 
       {data.is_empty ? (
         <div className="card-surface p-8 text-center text-sm text-ink-secondary">
-          No recorded activities yet — charts will populate strictly from your real quiz scores, Teach-Back scores, and game completions.
+          No recorded activities yet — charts populate strictly from real quiz scores, Teach-Back sessions, and game completions.
         </div>
       ) : (
         <div className="grid lg:grid-cols-2 gap-6">
@@ -75,11 +82,11 @@ export const AnalyticsPage: React.FC = () => {
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.topic_mastery_chart}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="topic" tick={{ fontSize: 11 }} />
-                  <YAxis domain={[0, 100]} />
-                  <Tooltip />
-                  <Bar dataKey="mastery_pct" name="Mastery Estimate %" fill="#0F9D91" radius={[6, 6, 0, 0]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+                  <XAxis dataKey="topic" tick={{ fontSize: 11, fill: 'var(--color-text-secondary)' }} />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: 'var(--color-text-secondary)' }} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="mastery_pct" name="Mastery Estimate %" fill="var(--color-teal)" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -90,11 +97,11 @@ export const AnalyticsPage: React.FC = () => {
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={data.quiz_trend}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                  <YAxis domain={[0, 100]} />
-                  <Tooltip />
-                  <Line type="monotone" dataKey="score_pct" name="Score %" stroke="#2563EB" strokeWidth={2.5} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--color-text-secondary)' }} />
+                  <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: 'var(--color-text-secondary)' }} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Line type="monotone" dataKey="score_pct" name="Score %" stroke="var(--color-blue)" strokeWidth={2.5} />
                 </LineChart>
               </ResponsiveContainer>
             </div>

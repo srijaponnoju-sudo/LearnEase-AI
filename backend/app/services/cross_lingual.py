@@ -35,6 +35,13 @@ CONCEPT_LEXICON: List[Tuple[str, str, str, Tuple[str, ...]]] = [
     ("fraction", "భిన్నం", "भिन्न", ("numerator", "denominator", "bhinnam")),
     ("area", "వైశాల్యం", "क्षेत्रफल", ("vaisalyam", "perimeter", "length", "width")),
     ("velocity", "వేగం", "वेग", ("vegam", "speed", "displacement", "time")),
+    ("thermodynamics", "ఉష్ణగతిక శాస్త్రం", "ऊष्मागतिकी", ("entropy", "enthalpy", "heat transfer", "dq = du + dw")),
+    ("database", "డేటాబేస్", "डेटाबेस", ("dbms", "normalization", "3nf", "primary key", "sql")),
+    ("logic gate", "లాజిక్ గేట్", "लॉजिक गेट", ("nand", "nor", "boolean", "digital electronics")),
+    ("stress", "ప్రతిబలం", "प्रतिबल", ("strain", "youngs modulus", "hookes law", "strength of materials")),
+    ("derivative", "అవకలనం", "अवकलन", ("differentiation", "slope", "tangent", "dx")),
+    ("signal", "సంకేతం", "सिग्नल", ("lti", "convolution", "frequency", "fourier")),
+    ("triangle", "త్రిభుజం", "त्रिभुज", ("square", "circle", "shapes", "geometry")),
 ]
 
 # Stopwords & generic words that must NEVER trigger cross-lingual concept expansion

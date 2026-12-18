@@ -75,6 +75,51 @@ MISCONCEPTION_RULES: Dict[str, Dict[str, Any]] = {
         ],
         "recommended_intervention": "Review the balanced equation and do a 1-minute Teach-Back summary.",
     },
+    "Linear Equations": {
+        "category": "equation_balancing_error",
+        "correct_explanation": "To isolate x in ax + b = c, subtract b from BOTH sides first (ax = c - b), then divide by a.",
+        "comparison_points": [
+            "Always perform the same inverse operation on both LHS and RHS.",
+            "Verify your answer by substituting x back into the original equation.",
+        ],
+        "recommended_intervention": "Solve 3 one-step and two-step linear equations with substitution checks.",
+    },
+    "Calculus": {
+        "category": "power_rule_error",
+        "correct_explanation": "By the power rule, d/dx(x^n) = n * x^(n-1). Bring down the exponent and subtract 1.",
+        "comparison_points": [
+            "Derivative of x^3 is 3x^2 (exponent drops by 1).",
+            "Integral increases exponent; derivative decreases exponent.",
+        ],
+        "recommended_intervention": "Practice 3 differentiation problems comparing power rule vs integral rule.",
+    },
+    "Digital Logic Gates": {
+        "category": "gate_universality_confusion",
+        "correct_explanation": "NAND and NOR are Universal Gates because NOT, AND, and OR can all be constructed using only NANDs or only NORs.",
+        "comparison_points": [
+            "Basic gates: AND, OR, NOT.",
+            "Universal gates: NAND, NOR.",
+        ],
+        "recommended_intervention": "Draw the NAND-only equivalent of NOT and AND gates.",
+    },
+    "Strength of Materials": {
+        "category": "formula_confusion",
+        "correct_explanation": "Stress = Force / Area, Strain = delta L / L, and Young's Modulus E = Stress / Strain.",
+        "comparison_points": [
+            "Stress unit: N/m^2 (Pascal). Strain is dimensionless.",
+            "Young's Modulus measures stiffness in the linear elastic region.",
+        ],
+        "recommended_intervention": "Solve 3 axial stress-strain numeric exercises.",
+    },
+    "Thermodynamics & LTI Systems": {
+        "category": "entropy_law_confusion",
+        "correct_explanation": "The Second Law of Thermodynamics states total entropy of an isolated system never decreases (dS >= 0).",
+        "comparison_points": [
+            "First Law: Energy conservation (dQ = dU + dW).",
+            "Second Law: Direction of spontaneous processes & entropy increase.",
+        ],
+        "recommended_intervention": "Contrast reversible vs irreversible heat cycles in Teach-Back.",
+    },
 }
 
 

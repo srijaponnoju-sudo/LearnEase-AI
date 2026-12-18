@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpenCheck, Globe2, ShieldCheck } from 'lucide-react';
+import { BookOpenCheck, Globe2, GraduationCap, ShieldCheck, Sparkles } from 'lucide-react';
+import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { useApp } from '../context/AppContext';
 import { apiRequest, ApiError } from '../lib/api';
 
@@ -43,7 +44,12 @@ export const AuthPage: React.FC = () => {
         body: JSON.stringify(body),
       });
       loginSuccess(data.access_token, data.refresh_token, data.user);
-      notify(mode === 'register' ? 'Account created! Let us personalize your learning profile.' : 'Signed in successfully.', 'success');
+      notify(
+        mode === 'register'
+          ? 'Account created! Let us customize your class, branch, and subjects.'
+          : 'Signed in successfully.',
+        'success',
+      );
       navigate(data.user.onboarding_completed ? '/' : '/onboarding');
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : 'Unable to connect to server.');
@@ -53,164 +59,214 @@ export const AuthPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-surface-bg flex items-center justify-center p-4">
-      <div className="w-full max-w-4xl grid md:grid-cols-2 gap-6 items-stretch">
-        {/* Product Story Panel */}
-        <section className="card-surface p-6 sm:p-8 flex flex-col justify-between bg-brand-navy text-white border-none">
+    <div className="min-h-screen bg-surface-bg text-ink-main flex flex-col">
+      {/* Top Bar with instant Theme & Language Controls */}
+      <header className="border-b border-[var(--color-border)] bg-surface-card/90 backdrop-blur px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <img src="/icons/learnease-icon.svg" alt="LearnEase AI" className="w-9 h-9 rounded-xl" />
           <div>
-            <div className="flex items-center gap-3 mb-6">
-              <img src="/icons/learnease-icon.svg" alt="LearnEase AI" className="w-10 h-10 rounded-xl" />
-              <span className="text-xl font-bold tracking-tight">LearnEase AI</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold leading-snug mb-3">
-              Understand in your language. Learn at your pace.
-            </h1>
-            <p className="text-sm text-slate-200 leading-relaxed mb-6">
-              {t.tagline} Designed for Telugu, Hindi, and English learners to grasp English-medium materials with verified page citations, misconception diagnosis, Teach-Back feedback, and offline learning packs.
-            </p>
-            <ul className="space-y-3 text-sm text-slate-100">
-              <li className="flex items-start gap-2.5">
-                <Globe2 className="w-4 h-4 text-teal-300 mt-0.5 shrink-0" />
-                <span>Ask questions in Telugu or Hindi over English textbooks with real source citations.</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <BookOpenCheck className="w-4 h-4 text-teal-300 mt-0.5 shrink-0" />
-                <span>Works cleanly even without paid API keys or constant internet via offline packs.</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-teal-300 mt-0.5 shrink-0" />
-                <span>Strict privacy: your uploaded textbooks and progress remain private unless consented.</span>
-              </li>
-            </ul>
+            <div className="font-bold text-base leading-tight">LearnEase AI</div>
+            <div className="text-[11px] text-ink-secondary hidden sm:block">{t.tagline}</div>
           </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <ThemeSwitcher />
+          <select
+            aria-label="Choose welcome language"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value as 'en' | 'te' | 'hi')}
+            className="px-2.5 py-1.5 rounded-xl border border-[var(--color-border)] text-xs sm:text-sm font-medium"
+          >
+            <option value="te">తెలుగు (TE)</option>
+            <option value="en">English (EN)</option>
+            <option value="hi">हिन्दी (HI)</option>
+          </select>
+        </div>
+      </header>
 
-          <div className="mt-8 pt-4 border-t border-white/20 flex items-center justify-between gap-2 text-xs text-slate-200">
-            <span>Interface Language:</span>
-            <select
-              aria-label="Choose welcome language"
-              value={language}
-              onChange={(e) => setLanguage(e.target.value as 'en' | 'te' | 'hi')}
-              className="px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/25 text-white"
-            >
-              <option value="te" className="text-slate-900">తెలుగు (Telugu)</option>
-              <option value="en" className="text-slate-900">English</option>
-              <option value="hi" className="text-slate-900">हिन्दी (Hindi)</option>
-            </select>
-          </div>
-        </section>
-
-        {/* Auth Form Panel */}
-        <section className="card-surface p-6 sm:p-8 flex flex-col justify-center">
-          <div className="flex gap-2 mb-6 p-1 rounded-xl bg-surface-muted" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'register'}
-              onClick={() => setMode('register')}
-              className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-colors ${
-                mode === 'register' ? 'bg-surface-card shadow-sm text-brand-navy dark:text-white' : 'text-ink-secondary'
-              }`}
-            >
-              Create Account
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'login'}
-              onClick={() => setMode('login')}
-              className={`flex-1 py-2 rounded-lg text-sm font-semibold transition-colors ${
-                mode === 'login' ? 'bg-surface-card shadow-sm text-brand-navy dark:text-white' : 'text-ink-secondary'
-              }`}
-            >
-              Sign In
-            </button>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-            {mode === 'register' && (
-              <>
-                <div>
-                  <label htmlFor="auth-name" className="block text-sm font-medium mb-1">
-                    Full Name
-                  </label>
-                  <input
-                    id="auth-name"
-                    type="text"
-                    required
-                    minLength={2}
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g., Kavya / Srija"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--color-border)] bg-surface-card"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="auth-role" className="block text-sm font-medium mb-1">
-                    Account Role
-                  </label>
-                  <select
-                    id="auth-role"
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as 'student' | 'teacher')}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--color-border)] bg-surface-card"
-                  >
-                    <option value="student">Student / Independent Learner</option>
-                    <option value="teacher">Teacher / Mentor</option>
-                  </select>
-                </div>
-              </>
-            )}
-
-            <div>
-              <label htmlFor="auth-email" className="block text-sm font-medium mb-1">
-                Email Address
-              </label>
-              <input
-                id="auth-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="learner@example.com"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--color-border)] bg-surface-card"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="auth-password" className="block text-sm font-medium mb-1">
-                Password (min 8 characters)
-              </label>
-              <input
-                id="auth-password"
-                type="password"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-[var(--color-border)] bg-surface-card"
-              />
-            </div>
-
-            {errorMsg && (
-              <div
-                role="alert"
-                className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-status-error text-status-error text-sm"
-              >
-                {errorMsg}
+      <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
+        <div className="w-full max-w-5xl grid lg:grid-cols-12 gap-6 items-stretch">
+          {/* Left Hero Showcase */}
+          <section className="lg:col-span-7 card-surface p-6 sm:p-8 flex flex-col justify-between relative overflow-hidden">
+            <div className="space-y-5">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full tint-teal text-xs font-semibold">
+                <Sparkles className="w-3.5 h-3.5 text-brand-teal" />
+                Adaptive, Multilingual & Offline-First Learning Ecosystem
               </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-3 rounded-xl bg-brand-blue text-white font-semibold hover:opacity-95 disabled:opacity-60"
-            >
-              {submitting ? 'Please wait...' : mode === 'register' ? 'Register & Start Onboarding' : 'Sign In'}
-            </button>
-          </form>
-        </section>
-      </div>
+              <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+                Understand in your language.{' '}
+                <span className="text-brand-blue">Learn at your pace.</span>
+              </h1>
+
+              <p className="text-sm sm:text-base text-ink-secondary leading-relaxed">
+                Built for learners from <strong>Nursery to Class 10 (SSC & CBSE)</strong>,{' '}
+                <strong>Intermediate (MPC, BiPC, CEC, MEC)</strong>,{' '}
+                <strong>Diploma Polytechnics (all branches)</strong>, and{' '}
+                <strong>B.Tech Engineering (CSE, AI/DS, ECE, EEE, Mechanical, Civil)</strong>.
+              </p>
+
+              <div className="grid sm:grid-cols-2 gap-3 pt-2">
+                <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-surface-muted/60 space-y-1">
+                  <div className="font-semibold text-sm flex items-center gap-2">
+                    <Globe2 className="w-4 h-4 text-brand-teal" /> Telugu, Hindi & English Bridge
+                  </div>
+                  <p className="text-xs text-ink-secondary">
+                    Ask in Telugu or Hindi over English textbooks with page-verified citations.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-surface-muted/60 space-y-1">
+                  <div className="font-semibold text-sm flex items-center gap-2">
+                    <GraduationCap className="w-4 h-4 text-brand-blue" /> All Streams & Branches
+                  </div>
+                  <p className="text-xs text-ink-secondary">
+                    School boards, Intermediate, Diploma & B.Tech subjects tailored to you.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-surface-muted/60 space-y-1">
+                  <div className="font-semibold text-sm flex items-center gap-2">
+                    <BookOpenCheck className="w-4 h-4 text-brand-teal" /> Mistake Detective & Teach-Back
+                  </div>
+                  <p className="text-xs text-ink-secondary">
+                    Identifies misconceptions, evaluates explanations, and schedules smart revision.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-surface-muted/60 space-y-1">
+                  <div className="font-semibold text-sm flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-brand-blue" /> Offline PWA & Student Privacy
+                  </div>
+                  <p className="text-xs text-ink-secondary">
+                    Study downloaded packs offline; personal books and records stay strictly private.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 pt-4 border-t border-[var(--color-border)] flex flex-wrap gap-2 text-[11px] text-ink-secondary">
+              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">Nursery–5th</span>
+              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">6th–10th SSC & CBSE</span>
+              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">Inter MPC / BiPC / CEC</span>
+              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">Diploma Branches</span>
+              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">B.Tech Engineering</span>
+            </div>
+          </section>
+
+          {/* Right Auth Card */}
+          <section className="lg:col-span-5 card-surface p-6 sm:p-8 flex flex-col justify-center">
+            <div className="flex gap-1.5 mb-6 p-1 rounded-xl bg-surface-muted" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'register'}
+                onClick={() => setMode('register')}
+                className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                  mode === 'register' ? 'bg-surface-card shadow-sm text-ink-main' : 'text-ink-secondary'
+                }`}
+              >
+                Create Account
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'login'}
+                onClick={() => setMode('login')}
+                className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                  mode === 'login' ? 'bg-surface-card shadow-sm text-ink-main' : 'text-ink-secondary'
+                }`}
+              >
+                Sign In
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              {mode === 'register' && (
+                <>
+                  <div>
+                    <label htmlFor="auth-name" className="block text-sm font-medium mb-1">
+                      Full Name
+                    </label>
+                    <input
+                      id="auth-name"
+                      type="text"
+                      required
+                      minLength={2}
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="e.g., Ponnoju Srija"
+                      className="w-full px-3.5 py-2.5 rounded-xl border"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="auth-role" className="block text-sm font-medium mb-1">
+                      Account Role
+                    </label>
+                    <select
+                      id="auth-role"
+                      value={role}
+                      onChange={(e) => setRole(e.target.value as 'student' | 'teacher')}
+                      className="w-full px-3.5 py-2.5 rounded-xl border"
+                    >
+                      <option value="student">Student / Independent Learner</option>
+                      <option value="teacher">Teacher / Mentor</option>
+                    </select>
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label htmlFor="auth-email" className="block text-sm font-medium mb-1">
+                  Email Address
+                </label>
+                <input
+                  id="auth-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="learner@example.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl border"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="auth-password" className="block text-sm font-medium mb-1">
+                  Password (min 8 characters)
+                </label>
+                <input
+                  id="auth-password"
+                  type="password"
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3.5 py-2.5 rounded-xl border"
+                />
+              </div>
+
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl tint-red border border-status-error text-status-error text-sm font-medium"
+                >
+                  {errorMsg}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3 rounded-xl bg-brand-blue text-white font-semibold hover:opacity-95 disabled:opacity-60 shadow-sm"
+              >
+                {submitting ? 'Please wait...' : mode === 'register' ? 'Create Account & Personalize' : 'Sign In'}
+              </button>
+            </form>
+          </section>
+        </div>
+      </main>
     </div>
   );
 };

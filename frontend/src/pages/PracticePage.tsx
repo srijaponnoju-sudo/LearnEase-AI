@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, MessageSquareHeart, Mic, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiRequest } from '../lib/api';
@@ -55,7 +56,9 @@ interface TeachBackRes {
 
 export const PracticePage: React.FC = () => {
   const { language, notify, t } = useApp();
+  const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<'quiz' | 'teachback' | 'descriptive'>('quiz');
+  const [stageFilter, setStageFilter] = useState<string>(searchParams.get('stage_id') || '');
 
   const [questions, setQuestions] = useState<PracticeQ[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -63,7 +66,7 @@ export const PracticePage: React.FC = () => {
   const [showHintId, setShowHintId] = useState<string | null>(null);
 
   // Teach-Back state
-  const [tbTopic, setTbTopic] = useState('Photosynthesis');
+  const [tbTopic, setTbTopic] = useState('Stacks and Queues');
   const [tbExplanation, setTbExplanation] = useState('');
   const [tbResult, setTbResult] = useState<TeachBackRes | null>(null);
   const [tbLoading, setTbLoading] = useState(false);
@@ -84,10 +87,15 @@ export const PracticePage: React.FC = () => {
   const speechCaps = getSpeechCapabilities();
 
   useEffect(() => {
-    apiRequest<PracticeQ[]>('/assessments/practice-bank')
-      .then(setQuestions)
+    const query = stageFilter ? `?stage_id=${encodeURIComponent(stageFilter)}` : '';
+    apiRequest<PracticeQ[]>(`/assessments/practice-bank${query}`)
+      .then((list) => {
+        setQuestions(list);
+        setAnswers({});
+        setQuizResult(null);
+      })
       .catch(() => setQuestions([]));
-  }, []);
+  }, [stageFilter]);
 
   const submitQuiz = async () => {
     const answered = questions.filter((q) => answers[q.question_id]);
@@ -172,25 +180,45 @@ export const PracticePage: React.FC = () => {
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-2" role="tablist">
-        {[
-          ['quiz', 'Adaptive Quiz & Mistake Detective'],
-          ['teachback', 'Teach-Back AI (Explain in Your Words)'],
-          ['descriptive', 'Descriptive Answer Evaluator'],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id as 'quiz' | 'teachback' | 'descriptive')}
-            className={`px-4 py-2 rounded-xl text-sm font-semibold border ${
-              tab === id ? 'bg-brand-navy text-white border-brand-navy' : 'bg-surface-card border-[var(--color-border)]'
-            }`}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2" role="tablist">
+          {[
+            ['quiz', 'Adaptive Quiz & Mistake Detective'],
+            ['teachback', 'Teach-Back AI (Explain in Your Words)'],
+            ['descriptive', 'Descriptive Answer Evaluator'],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id as 'quiz' | 'teachback' | 'descriptive')}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold border ${
+                tab === id
+                  ? 'bg-brand-blue text-white border-brand-blue'
+                  : 'bg-surface-card border-[var(--color-border)]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'quiz' && (
+          <select
+            aria-label="Filter practice by curriculum level"
+            value={stageFilter}
+            onChange={(e) => setStageFilter(e.target.value)}
+            className="px-3 py-2 rounded-xl border text-sm font-medium"
           >
-            {label}
-          </button>
-        ))}
+            <option value="">All Streams & Levels</option>
+            <option value="nursery_primary">Nursery – Class 5</option>
+            <option value="school_6_10">Class 6 – 10 (SSC & CBSE)</option>
+            <option value="intermediate">Intermediate (MPC / BiPC)</option>
+            <option value="diploma">Diploma (All Branches)</option>
+            <option value="btech">B.Tech Engineering (All Branches)</option>
+          </select>
+        )}
       </div>
 
       {tab === 'quiz' && (
@@ -218,9 +246,7 @@ export const PracticePage: React.FC = () => {
                   <label
                     key={opt}
                     className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer text-sm ${
-                      answers[q.question_id] === opt
-                        ? 'border-brand-blue bg-blue-50/60 dark:bg-blue-950/30'
-                        : 'border-[var(--color-border)]'
+                      answers[q.question_id] === opt ? 'border-brand-blue tint-blue font-semibold' : 'border-[var(--color-border)]'
                     }`}
                   >
                     <input
@@ -262,7 +288,7 @@ export const PracticePage: React.FC = () => {
                     <AlertCircle className="w-4 h-4" /> AI Mistake Detective Diagnosis
                   </h3>
                   {quizResult.mistakes_detected.map((m, idx) => (
-                    <div key={idx} className="p-4 rounded-xl border border-status-warning/50 bg-amber-50/50 dark:bg-amber-950/20 space-y-2 text-sm">
+                    <div key={idx} className="p-4 rounded-xl border border-status-warning/50 tint-amber space-y-2 text-sm">
                       <div className="font-bold">
                         {m.topic} ({m.category})
                       </div>
@@ -317,11 +343,17 @@ export const PracticePage: React.FC = () => {
                 onChange={(e) => setTbTopic(e.target.value)}
                 className="w-full sm:w-80 px-3.5 py-2.5 rounded-xl border border-[var(--color-border)] bg-surface-card"
               >
-                <option value="Photosynthesis">Photosynthesis (కిరణజన్య సంయోగక్రియ)</option>
-                <option value="Ohm's Law">Ohm's Law (ఓమ్ నియమం)</option>
-                <option value="Stacks and Queues">Stacks and Queues (స్టాక్ & క్యూ)</option>
-                <option value="Recursion">Recursion (పునరావృతం)</option>
-                <option value="Percentages">Percentages (శాతం)</option>
+                <option value="Stacks and Queues">Stacks & Queues (B.Tech / Diploma CSE)</option>
+                <option value="DBMS & Normalization">DBMS & Normalization (B.Tech / Diploma CSE)</option>
+                <option value="Digital Logic Gates">Digital Logic Gates (Diploma / B.Tech ECE)</option>
+                <option value="Strength of Materials">Strength of Materials (Diploma / B.Tech Mech & Civil)</option>
+                <option value="Thermodynamics & LTI Systems">Thermodynamics & Systems (Engineering)</option>
+                <option value="Calculus">Calculus — Derivatives (Inter MPC)</option>
+                <option value="Linear Equations">Linear Equations (Class 6–10 SSC & CBSE)</option>
+                <option value="Ohm's Law">Ohm's Law (SSC / Inter / Diploma)</option>
+                <option value="Photosynthesis">Photosynthesis (Biology / BiPC)</option>
+                <option value="Recursion">Recursion (Programming)</option>
+                <option value="Percentages">Percentages (Everyday Maths)</option>
               </select>
             </div>
 

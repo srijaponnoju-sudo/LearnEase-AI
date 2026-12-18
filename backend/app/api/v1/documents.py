@@ -56,9 +56,11 @@ def ocr_capabilities(current_user: User = Depends(get_current_user)) -> dict:
 
 @router.post("/documents/demo-seed", response_model=DocumentOut)
 def seed_demo_document(
-    current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+    stage_id: Optional[str] = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> DocumentOut:
-    doc = create_sample_demo_document(db, current_user.id)
+    doc = create_sample_demo_document(db, current_user.id, stage_id=stage_id)
     return _doc_to_out(doc)
 
 

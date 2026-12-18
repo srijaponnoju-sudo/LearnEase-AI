@@ -14,7 +14,7 @@ describe('LearnEase AI Frontend Tests', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders AuthPage with Telugu/Hindi/English selector and form validation controls', () => {
+  it('renders AuthPage with Light/Dark switcher, curriculum overview, and language selector', () => {
     render(
       <AppProvider>
         <MemoryRouter>
@@ -24,8 +24,15 @@ describe('LearnEase AI Frontend Tests', () => {
     );
 
     expect(screen.getByText(/Understand in your language/i)).toBeInTheDocument();
+    expect(screen.getByText(/Nursery to Class 10/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/B\.Tech Engineering/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByLabelText(/Choose welcome language/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Email Address/i)).toBeInTheDocument();
+
+    // Switch between Dark and Light mode right from AuthPage
+    fireEvent.click(screen.getByRole('button', { name: /Dark/i }));
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Light/i }));
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
 
     fireEvent.click(screen.getByRole('tab', { name: /Sign In/i }));
     expect(screen.queryByLabelText(/Full Name/i)).not.toBeInTheDocument();
@@ -39,7 +46,7 @@ describe('LearnEase AI Frontend Tests', () => {
     expect(Object.keys(TRANSLATIONS.hi.nav)).toHaveLength(13);
   });
 
-  it('applies accessibility toggles (high contrast, reduced motion) to documentElement', async () => {
+  it('applies accessibility toggles (dark mode, high contrast, reduced motion) to documentElement', async () => {
     vi.spyOn(window, 'fetch').mockResolvedValue(new Response(JSON.stringify({}), { status: 401 }));
     render(
       <AppProvider>
@@ -50,11 +57,13 @@ describe('LearnEase AI Frontend Tests', () => {
     );
 
     await act(async () => {
+      fireEvent.click(screen.getByLabelText(/Dark Theme/i));
       fireEvent.click(screen.getByLabelText(/High-Contrast Mode/i));
       fireEvent.click(screen.getByLabelText(/Reduced Motion/i));
     });
 
     await waitFor(() => {
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
       expect(document.documentElement.classList.contains('high-contrast')).toBe(true);
       expect(document.documentElement.classList.contains('reduced-motion')).toBe(true);
     });

@@ -110,3 +110,21 @@ def test_hansei_kanban_and_study_plan(client):
     )
     assert plan.status_code == 200
     assert len(plan.json()) >= 1
+
+
+def test_curriculum_catalog_and_stage_matched_diagnostic_and_seed(client):
+    auth = register_and_login(client, "btech_student@example.com")
+
+    catalog = client.get("/api/v1/curriculum/catalog").json()
+    stage_ids = {s["stage_id"] for s in catalog}
+    assert {"nursery_primary", "school_6_10", "intermediate", "diploma", "btech"}.issubset(stage_ids)
+
+    btech_diag = client.get("/api/v1/assessments/diagnostic?stage_id=btech", headers=auth["headers"]).json()
+    assert any("Stack" in q["question_text"] or "Thermodynamic" in q["question_text"] for q in btech_diag)
+
+    btech_seed = client.post("/api/v1/documents/demo-seed?stage_id=btech", headers=auth["headers"]).json()
+    assert "B.Tech" in btech_seed["title"]
+
+    nursery_seed = client.post("/api/v1/documents/demo-seed?stage_id=nursery_primary", headers=auth["headers"]).json()
+    assert "Nursery" in nursery_seed["title"]
+

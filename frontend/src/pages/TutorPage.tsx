@@ -229,9 +229,10 @@ export const TutorPage: React.FC = () => {
       {/* Sample Telugu / English Prompt Chips */}
       <div className="flex flex-wrap gap-2">
         {[
-          'కిరణజన్య సంయోగక్రియ మరియు హరితరేణువు గురించి వివరించండి?',
-          "Explain Ohm's Law (V = I * R) with a household example",
-          'స్టాక్ (Stack) మరియు క్యూ (Queue) మధ్య తేడా ఏమిటి?',
+          'కిరణజన్య సంయోగక్రియ (Photosynthesis) మరియు హరితరేణువు గురించి వివరించండి?',
+          "Explain Ohm's Law (V = I * R) and Kirchhoff's rule",
+          'స్టాక్ (Stack), క్యూ (Queue) మరియు DBMS 3NF గురించి చెప్పండి?',
+          'Explain First & Second Law of Thermodynamics and Bernoulli equation',
           'What is the price of Saturn rings in 2099? (Test Abstention)',
         ].map((sampleQ) => (
           <button
@@ -259,7 +260,7 @@ export const TutorPage: React.FC = () => {
               key={idx}
               className={`p-4 rounded-2xl ${
                 m.role === 'user'
-                  ? 'bg-brand-navy text-white ml-auto max-w-2xl'
+                  ? 'bg-brand-blue text-white ml-auto max-w-2xl shadow-sm'
                   : 'bg-surface-muted border border-[var(--color-border)] max-w-3xl'
               }`}
             >

@@ -174,7 +174,7 @@ export const RevisionPage: React.FC = () => {
                 </div>
                 <span
                   className={`text-xs px-2.5 py-1 rounded-full font-semibold ${
-                    r.is_due_now ? 'bg-amber-100 text-amber-900' : 'bg-surface-muted'
+                    r.is_due_now ? 'tint-amber' : 'bg-surface-muted'
                   }`}
                 >
                   {r.is_due_now ? 'Due Now' : 'Scheduled'}

@@ -114,6 +114,28 @@ export const SettingsPage: React.FC = () => {
               </select>
             </div>
             <div>
+              <label htmlFor="set-edu" className="block text-xs font-medium mb-1">
+                Education Level / Board / Branch
+              </label>
+              <select
+                id="set-edu"
+                value={profile.education_level}
+                onChange={(e) => setProfile({ ...profile, education_level: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] text-sm"
+              >
+                <option value="Nursery to Class 5">Nursery to Class 5 (Primary)</option>
+                <option value="Class 6 to 10 (SSC)">Class 6–10 SSC State Board</option>
+                <option value="Class 6 to 10 (CBSE)">Class 6–10 CBSE / NCERT</option>
+                <option value="Intermediate MPC">Intermediate MPC</option>
+                <option value="Intermediate BiPC">Intermediate BiPC</option>
+                <option value="Intermediate CEC / MEC">Intermediate CEC / MEC</option>
+                <option value="Diploma CSE / ECE / EEE / Mech / Civil">Diploma / Polytechnic (All Branches)</option>
+                <option value="B.Tech CSE / IT / AI-DS">B.Tech CSE / IT / AI & Data Science</option>
+                <option value="B.Tech ECE / EEE / Mech / Civil">B.Tech Core Engineering (ECE/EEE/Mech/Civil)</option>
+                <option value="Postgraduate / Independent">Postgraduate / Independent</option>
+              </select>
+            </div>
+            <div>
               <label htmlFor="set-goal" className="block text-xs font-medium mb-1">
                 Subject Goal
               </label>

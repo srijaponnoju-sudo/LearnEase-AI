@@ -30,15 +30,24 @@ def build_curriculum_graph() -> nx.DiGraph:
         ("Functions & Call Stack", {"subject": "Computer Science", "chapter": "Control Flow", "difficulty": 2}),
         ("Recursion", {"subject": "Computer Science", "chapter": "Chapter 4: Recursion", "difficulty": 3}),
         ("Divide & Conquer", {"subject": "Computer Science", "chapter": "Algorithms", "difficulty": 4}),
+        ("DBMS & Normalization", {"subject": "B.Tech CSE / Diploma", "chapter": "Relational Databases", "difficulty": 3}),
+        ("Digital Logic Gates", {"subject": "ECE / EEE / Diploma", "chapter": "Digital Electronics", "difficulty": 2}),
+        ("Signals & LTI Systems", {"subject": "B.Tech ECE / EEE", "chapter": "Signals & Systems", "difficulty": 3}),
+        ("Strength of Materials", {"subject": "Mech / Civil / Diploma", "chapter": "Engineering Mechanics", "difficulty": 2}),
+        ("Thermodynamics & Entropy", {"subject": "B.Tech Mech / Diploma", "chapter": "Thermal Engineering", "difficulty": 3}),
+        ("Shapes & Counting", {"subject": "Nursery–Class 5", "chapter": "Primary Foundations", "difficulty": 1}),
+        ("Linear Equations", {"subject": "SSC & CBSE (6–10)", "chapter": "Algebra Basics", "difficulty": 2}),
     ]
     g.add_nodes_from(nodes)
 
     edges = [
+        ("Shapes & Counting", "Arithmetic Foundations"),
         ("Arithmetic Foundations", "Fractions"),
         ("Fractions", "Ratios"),
         ("Fractions", "Percentages"),
         ("Arithmetic Foundations", "Algebra"),
-        ("Algebra", "Equations"),
+        ("Algebra", "Linear Equations"),
+        ("Linear Equations", "Equations"),
         ("Equations", "Functions"),
         ("Functions", "Calculus"),
         ("Plant Cell & Chloroplasts", "Photosynthesis"),
@@ -46,10 +55,15 @@ def build_curriculum_graph() -> nx.DiGraph:
         ("Electric Charge & Current", "Voltage & Potential"),
         ("Voltage & Potential", "Ohm's Law"),
         ("Ohm's Law", "Series & Parallel Circuits"),
+        ("Ohm's Law", "Digital Logic Gates"),
+        ("Functions", "Signals & LTI Systems"),
         ("Arrays & Lists", "Stacks and Queues"),
         ("Stacks and Queues", "Functions & Call Stack"),
         ("Functions & Call Stack", "Recursion"),
         ("Recursion", "Divide & Conquer"),
+        ("Arrays & Lists", "DBMS & Normalization"),
+        ("Algebra", "Strength of Materials"),
+        ("Equations", "Thermodynamics & Entropy"),
     ]
     g.add_edges_from(edges)
     return g

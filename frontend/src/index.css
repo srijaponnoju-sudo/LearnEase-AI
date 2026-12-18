@@ -3,62 +3,102 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
   --color-navy: #14213D;
   --color-blue: #2563EB;
   --color-teal: #0F9D91;
-  --color-bg: #F7F9FC;
+  --color-bg: #F4F7FB;
   --color-card: #FFFFFF;
-  --color-muted-bg: #EEF2F7;
-  --color-text: #182230;
-  --color-text-secondary: #667085;
-  --color-border: #E2E8F0;
+  --color-elevated: #FFFFFF;
+  --color-muted-bg: #EDF2F8;
+  --color-text: #111827;
+  --color-text-secondary: #4B5563;
+  --color-border: #DCE4F0;
   --color-success: #16845B;
   --color-warning: #D97706;
   --color-error: #DC2626;
+  --shadow-card: 0 1px 3px rgba(20, 33, 61, 0.06), 0 6px 20px rgba(20, 33, 61, 0.04);
+  --tint-blue-bg: #EFF6FF;
+  --tint-teal-bg: #ECFDF5;
+  --tint-amber-bg: #FFFBEB;
+  --tint-amber-text: #92400E;
+  --tint-red-bg: #FEF2F2;
+  --tint-emerald-bg: #ECFDF5;
+  --tint-emerald-text: #065F46;
   --font-scale: 100%;
   --line-spacing: 1.6;
 }
 
 .dark {
-  --color-navy: #0B1324;
+  color-scheme: dark;
+  --color-navy: #0B1222;
   --color-blue: #60A5FA;
   --color-teal: #2DD4BF;
-  --color-bg: #0F172A;
-  --color-card: #1E293B;
-  --color-muted-bg: #273449;
-  --color-text: #F1F5F9;
+  --color-bg: #090F1D;
+  --color-card: #111A2E;
+  --color-elevated: #17233B;
+  --color-muted-bg: #1B2842;
+  --color-text: #F8FAFC;
   --color-text-secondary: #CBD5E1;
-  --color-border: #334155;
+  --color-border: #263552;
   --color-success: #34D399;
   --color-warning: #FBBF24;
   --color-error: #F87171;
+  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 24px rgba(0, 0, 0, 0.25);
+  --tint-blue-bg: rgba(37, 99, 235, 0.16);
+  --tint-teal-bg: rgba(15, 157, 145, 0.16);
+  --tint-amber-bg: rgba(217, 119, 6, 0.16);
+  --tint-amber-text: #FDE68A;
+  --tint-red-bg: rgba(220, 38, 38, 0.16);
+  --tint-emerald-bg: rgba(16, 185, 129, 0.16);
+  --tint-emerald-text: #A7F3D0;
 }
 
 .high-contrast {
+  color-scheme: light;
   --color-navy: #000000;
   --color-blue: #0044CC;
   --color-teal: #006B5E;
   --color-bg: #FFFFFF;
   --color-card: #FFFFFF;
-  --color-muted-bg: #F1F1F1;
+  --color-elevated: #FFFFFF;
+  --color-muted-bg: #F3F4F6;
   --color-text: #000000;
-  --color-text-secondary: #1A1A1A;
+  --color-text-secondary: #111111;
   --color-border: #000000;
   --color-success: #005A32;
   --color-warning: #8A4B00;
   --color-error: #A80000;
+  --shadow-card: none;
+  --tint-blue-bg: #E0ECFF;
+  --tint-teal-bg: #D9F7F1;
+  --tint-amber-bg: #FFF3CD;
+  --tint-amber-text: #4A2800;
+  --tint-red-bg: #FFE3E3;
+  --tint-emerald-bg: #DCFCE7;
+  --tint-emerald-text: #052E16;
 }
 
 .dark.high-contrast {
+  color-scheme: dark;
   --color-navy: #000000;
   --color-blue: #7CC4FF;
   --color-teal: #4EF2D8;
   --color-bg: #000000;
   --color-card: #0A0A0A;
-  --color-muted-bg: #171717;
+  --color-elevated: #141414;
+  --color-muted-bg: #1A1A1A;
   --color-text: #FFFFFF;
-  --color-text-secondary: #E5E5E5;
+  --color-text-secondary: #E5E7EB;
   --color-border: #FFFFFF;
+  --shadow-card: none;
+  --tint-blue-bg: #0C2342;
+  --tint-teal-bg: #062D29;
+  --tint-amber-bg: #362200;
+  --tint-amber-text: #FFE58F;
+  --tint-red-bg: #3E0B0B;
+  --tint-emerald-bg: #062D1B;
+  --tint-emerald-text: #BBF7D0;
 }
 
 html {
@@ -72,6 +112,27 @@ body {
   line-height: var(--line-spacing);
   margin: 0;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+/* Native form control compatibility across both light and dark modes */
+input,
+select,
+textarea {
+  background-color: var(--color-elevated);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-text-secondary);
+  opacity: 0.78;
+}
+
+select option {
+  background-color: var(--color-card);
+  color: var(--color-text);
 }
 
 /* Visible keyboard focus ring meeting WCAG 2.2 AA */
@@ -105,5 +166,41 @@ body {
 .card-surface {
   background-color: var(--color-card);
   border: 1px solid var(--color-border);
-  border-radius: 0.875rem;
+  border-radius: 1rem;
+  box-shadow: var(--shadow-card);
+}
+
+.card-interactive {
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-card);
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.card-interactive:hover {
+  border-color: var(--color-blue);
+  transform: translateY(-1px);
+}
+
+.tint-blue {
+  background-color: var(--tint-blue-bg);
+}
+
+.tint-teal {
+  background-color: var(--tint-teal-bg);
+}
+
+.tint-amber {
+  background-color: var(--tint-amber-bg);
+  color: var(--tint-amber-text);
+}
+
+.tint-red {
+  background-color: var(--tint-red-bg);
+}
+
+.tint-emerald {
+  background-color: var(--tint-emerald-bg);
+  color: var(--tint-emerald-text);
 }

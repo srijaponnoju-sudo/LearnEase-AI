@@ -192,17 +192,30 @@ export const LibraryPage: React.FC = () => {
             Upload PDF, PPTX, DOCX, TXT, or textbook images. Preserves page numbers, detects scanned pages, and saves study guides.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={async () => {
-            await apiRequest('/documents/demo-seed', { method: 'POST' });
-            notify('Sample Demo Chapter ready.', 'success');
-            void loadAll();
-          }}
-          className="px-4 py-2 rounded-xl bg-brand-navy text-white text-sm font-semibold"
-        >
-          Add Sample Demo Textbook
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <select
+            aria-label="Choose stream sample to seed"
+            onChange={async (e) => {
+              const sid = e.target.value;
+              if (!sid) return;
+              await apiRequest(`/documents/demo-seed?stage_id=${sid}`, { method: 'POST' });
+              notify('Stream sample guide added to your Library!', 'success');
+              void loadAll();
+              e.target.value = '';
+            }}
+            className="px-3 py-2 rounded-xl border border-[var(--color-border)] text-sm font-medium"
+            defaultValue=""
+          >
+            <option value="" disabled>
+              + Load Curriculum Sample Guide...
+            </option>
+            <option value="nursery_primary">Nursery – Class 5 Foundations</option>
+            <option value="school_6_10">Class 6 – 10 (SSC & CBSE)</option>
+            <option value="intermediate">Intermediate (MPC / BiPC / CEC)</option>
+            <option value="diploma">Diploma / Polytechnic (All Branches)</option>
+            <option value="btech">B.Tech Engineering (All Branches)</option>
+          </select>
+        </div>
       </div>
 
       {/* Honest OCR Capability Notice */}
@@ -281,9 +294,7 @@ export const LibraryPage: React.FC = () => {
               <div
                 key={d.id}
                 className={`p-3.5 rounded-xl border transition-colors ${
-                  selectedDoc?.id === d.id
-                    ? 'border-brand-blue bg-blue-50/50 dark:bg-blue-950/20'
-                    : 'border-[var(--color-border)]'
+                  selectedDoc?.id === d.id ? 'border-brand-blue tint-blue' : 'border-[var(--color-border)]'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -292,7 +303,7 @@ export const LibraryPage: React.FC = () => {
                       <FileText className="w-4 h-4 text-brand-blue" />
                       <span>{d.title}</span>
                       {d.is_sample_demo && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold">
+                        <span className="text-[10px] px-2 py-0.5 rounded-full tint-amber font-bold">
                           SAMPLE DEMO
                         </span>
                       )}

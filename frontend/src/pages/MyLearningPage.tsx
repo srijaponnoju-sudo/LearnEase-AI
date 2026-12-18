@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { CheckSquare, ClipboardList } from 'lucide-react';
+import { CurriculumBrowser } from '../components/CurriculumBrowser';
 import { useApp } from '../context/AppContext';
 import { apiRequest } from '../lib/api';
 
@@ -71,11 +72,18 @@ export const MyLearningPage: React.FC = () => {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">{t.nav.myLearning} — Kanban & Shuhari Progression</h1>
+        <h1 className="text-2xl font-bold">{t.nav.myLearning} — Curriculum, Kanban & Shuhari Progression</h1>
         <p className="text-sm text-ink-secondary">
-          Track topics through Shu (Fundamentals), Ha (Application), and Ri (Independent Mastery). Move Kanban tasks with accessible buttons (no drag-only interactions).
+          Explore Nursery–B.Tech subjects, advance topics through Shu/Ha/Ri stages, and manage Kanban columns with accessible selectors.
         </p>
       </div>
+
+      <CurriculumBrowser
+        onLoadSampleChapter={async (stageId, branchName) => {
+          await apiRequest(`/documents/demo-seed?stage_id=${stageId}`, { method: 'POST' });
+          notify(`Loaded guide for ${branchName}!`, 'success');
+        }}
+      />
 
       {/* Kanban Board */}
       <section className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Learning Kanban Board">

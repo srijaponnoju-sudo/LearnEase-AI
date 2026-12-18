@@ -184,4 +184,58 @@ TEACH_BACK_RUBRIC_TOPICS = {
             "Percentage changes always depend on the current base value.",
         ],
     },
+    "Linear Equations": {
+        "key_concepts": ["variable", "balance", "both sides", "solve", "constant"],
+        "telugu_keywords": ["సమీకరణం", "చరరాశి", "విలువ"],
+        "hindi_keywords": ["समीकरण", "चर", "मान"],
+        "misconception_phrases": ["change sign without balancing"],
+        "model_points": [
+            "Whatever operation is applied to one side of an equation must be applied equally to the other side.",
+        ],
+    },
+    "Calculus": {
+        "key_concepts": ["derivative", "rate of change", "slope", "tangent", "limit"],
+        "telugu_keywords": ["అవకలనం", "మార్పు రేటు", "వాలు"],
+        "hindi_keywords": ["अवकलन", "दर", "स्पर्श रेखा"],
+        "misconception_phrases": ["derivative of x^n is x^n"],
+        "model_points": [
+            "The derivative measures instantaneous rate of change (slope of tangent).",
+        ],
+    },
+    "Digital Logic Gates": {
+        "key_concepts": ["boolean", "nand", "nor", "universal", "truth table", "input", "output"],
+        "telugu_keywords": ["లాజిక్ గేట్", "ఇన్‌పుట్", "అవుట్‌పుట్"],
+        "hindi_keywords": ["लॉजिक गेट", "सत्य सारणी"],
+        "misconception_phrases": ["and gate is universal"],
+        "model_points": [
+            "NAND and NOR are universal gates capable of implementing any Boolean function.",
+        ],
+    },
+    "Strength of Materials": {
+        "key_concepts": ["stress", "strain", "force", "area", "elastic", "hooke"],
+        "telugu_keywords": ["ప్రతిబలం", "వికృతి", "బలం", "వైశాల్యం"],
+        "hindi_keywords": ["प्रतिबल", "विकृति", "बल"],
+        "misconception_phrases": ["stress equals force times area"],
+        "model_points": [
+            "Stress = Force / Area, Strain = delta L / L, and Young's Modulus E = Stress / Strain in the elastic limit.",
+        ],
+    },
+    "Thermodynamics & LTI Systems": {
+        "key_concepts": ["energy", "entropy", "conservation", "heat", "work", "system"],
+        "telugu_keywords": ["ఉష్ణగతిక", "శక్తి", "పని", "ఉష్ణం"],
+        "hindi_keywords": ["ऊष्मागतिकी", "ऊर्जा", "एन्ट्रॉपी"],
+        "misconception_phrases": ["entropy decreases in isolated system"],
+        "model_points": [
+            "First Law expresses energy conservation (dQ = dU + dW); Second Law says isolated entropy never decreases.",
+        ],
+    },
+    "DBMS & Normalization": {
+        "key_concepts": ["table", "primary key", "dependency", "redundancy", "3nf", "normalization"],
+        "telugu_keywords": ["డేటాబేస్", "కీ", "పట్టిక"],
+        "hindi_keywords": ["डेटाबेस", "कुंजी", "सामान्यीकरण"],
+        "misconception_phrases": ["normalization adds duplicate data"],
+        "model_points": [
+            "Normalization reduces redundancy and update anomalies; 3NF eliminates transitive dependencies.",
+        ],
+    },
 }

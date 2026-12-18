@@ -452,13 +452,43 @@ async def ingest_uploaded_document(
     return doc
 
 
-def create_sample_demo_document(db: Session, owner_id: int) -> Document:
-    """Create a clearly labeled sample textbook chapter for Demo Mode and guided onboarding."""
+def create_sample_demo_document(
+    db: Session, owner_id: int, stage_id: Optional[str] = None
+) -> Document:
+    """Create a clearly labeled sample textbook chapter matched to the learner's chosen curriculum stage."""
+    from app.models.models import LearnerProfile
+    from app.services.curriculum_catalog import (
+        get_sample_chapters_for_stage,
+        get_stage_for_education_level,
+    )
     from app.services.sample_content import SAMPLE_DEMO_CHAPTERS
+
+    if not stage_id:
+        prof = db.scalar(select(LearnerProfile).where(LearnerProfile.user_id == owner_id))
+        if prof is not None and prof.onboarding_completed:
+            stage_id = get_stage_for_education_level(prof.education_level)
+
+    stage_labels = {
+        "nursery_primary": ("Nursery–Class 5 Foundations (Sample Demo)", "Primary Foundations"),
+        "school_6_10": ("Class 6–10 SSC & CBSE Core (Sample Demo)", "SSC / CBSE Core"),
+        "intermediate": ("Intermediate MPC/BiPC/CEC Guide (Sample Demo)", "Intermediate"),
+        "diploma": ("Diploma Polytechnic Engineering (Sample Demo)", "Diploma Engineering"),
+        "btech": ("B.Tech Engineering Core Modules (Sample Demo)", "B.Tech Engineering"),
+    }
+    if stage_id and stage_id in stage_labels:
+        doc_title, doc_subject = stage_labels[stage_id]
+        chapters = get_sample_chapters_for_stage(stage_id)
+        filename = f"learnease_sample_{stage_id}.txt"
+    else:
+        doc_title = "Sample Foundation Textbook (Demo Mode)"
+        doc_subject = "Core STEM Foundations"
+        chapters = SAMPLE_DEMO_CHAPTERS
+        filename = "learnease_sample_foundations.txt"
 
     existing = db.scalar(
         select(Document).where(
             Document.owner_id == owner_id,
+            Document.filename == filename,
             Document.is_sample_demo.is_(True),
             Document.is_deleted.is_(False),
         )
@@ -468,14 +498,14 @@ def create_sample_demo_document(db: Session, owner_id: int) -> Document:
 
     doc = Document(
         owner_id=owner_id,
-        title="Sample Foundation Textbook (Demo Mode)",
-        subject="Core STEM Foundations",
-        filename="learnease_sample_foundations.txt",
+        title=doc_title,
+        subject=doc_subject,
+        filename=filename,
         file_type="txt",
-        file_size_bytes=sum(len(c["text"].encode("utf-8")) for c in SAMPLE_DEMO_CHAPTERS),
-        storage_path="builtin://sample_demo_chapter",
+        file_size_bytes=sum(len(c["text"].encode("utf-8")) for c in chapters),
+        storage_path=f"builtin://{filename}",
         language_detected="en",
-        page_count=len(SAMPLE_DEMO_CHAPTERS),
+        page_count=len(chapters),
         is_scanned=False,
         ocr_used=False,
         ocr_quality_warning=None,
@@ -488,7 +518,7 @@ def create_sample_demo_document(db: Session, owner_id: int) -> Document:
     db.flush()
 
     pages = []
-    for ch in SAMPLE_DEMO_CHAPTERS:
+    for ch in chapters:
         p = {
             "page_number": ch["page_number"],
             "chapter_title": ch["chapter_title"],

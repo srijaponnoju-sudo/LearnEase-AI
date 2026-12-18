@@ -1,5 +1,6 @@
 import React from 'react';
 import { Accessibility, Volume2 } from 'lucide-react';
+import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { useApp } from '../context/AppContext';
 import { getSpeechCapabilities, speakText } from '../lib/speech';
 
@@ -13,20 +14,23 @@ export const AccessibilityPage: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-2xl font-bold flex items-center gap-2">
-          <Accessibility className="w-6 h-6 text-brand-blue" /> {t.nav.accessibility}
-        </h1>
-        <p className="text-sm text-ink-secondary">
-          WCAG 2.2 AA-oriented visual, reading, hearing, motor, and cognitive comfort settings. Changes apply instantly across every screen.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <Accessibility className="w-6 h-6 text-brand-blue" /> {t.nav.accessibility}
+          </h1>
+          <p className="text-sm text-ink-secondary">
+            WCAG 2.2 AA-oriented visual, reading, hearing, motor, and cognitive comfort settings applied across every module.
+          </p>
+        </div>
+        <ThemeSwitcher />
       </div>
 
       <section className="card-surface p-6 space-y-5">
         <div className="grid sm:grid-cols-2 gap-4">
           {(
             [
-              ['dark_mode', 'Dark Theme'],
+              ['dark_mode', 'Dark Theme (Complete Dark Mode UI)'],
               ['high_contrast', 'High-Contrast Mode'],
               ['larger_fonts', 'Larger Fonts (>= 120%)'],
               ['reduced_motion', 'Reduced Motion (Disable transitions)'],
@@ -38,7 +42,7 @@ export const AccessibilityPage: React.FC = () => {
           ).map(([key, label]) => (
             <label
               key={key}
-              className="flex items-center justify-between p-3.5 rounded-xl border border-[var(--color-border)] cursor-pointer"
+              className="flex items-center justify-between p-3.5 rounded-xl border border-[var(--color-border)] bg-surface-muted/40 cursor-pointer"
             >
               <span className="text-sm font-medium">{label}</span>
               <input
@@ -109,7 +113,7 @@ export const AccessibilityPage: React.FC = () => {
             );
             if (!ok) notify('Browser Text-to-Speech is unavailable here.', 'warning');
           }}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-navy text-white text-sm font-semibold"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-blue text-white text-sm font-semibold"
         >
           <Volume2 className="w-4 h-4" /> Test Read Aloud
         </button>

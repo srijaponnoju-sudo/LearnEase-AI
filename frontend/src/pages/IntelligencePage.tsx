@@ -140,7 +140,7 @@ export const IntelligencePage: React.FC = () => {
                   </span>
                   <span
                     className={`text-xs px-2 py-0.5 rounded-full font-semibold ${
-                      mc.status === 'resolved' ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'
+                      mc.status === 'resolved' ? 'tint-emerald' : 'tint-amber'
                     }`}
                   >
                     {mc.status}
