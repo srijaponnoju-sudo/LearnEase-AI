@@ -1,0 +1,257 @@
+"""Games, puzzles, gamification, analytics, and offline sync endpoints."""
+
+import json
+from datetime import datetime, timezone
+from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.deps import get_current_user
+from app.db.session import get_db
+from app.models.models import (
+    AssessmentAttempt,
+    BadgeAward,
+    DailyMission,
+    Document,
+    GameSession,
+    StudyPlanTask,
+    TeachBackAttempt,
+    TopicMastery,
+    User,
+    XpTransaction,
+)
+from app.schemas.learning import GameSubmitRequest, OfflineSyncBatchRequest
+from app.services.engagement_service import (
+    BADGE_CATALOG,
+    COSMETIC_SHOP,
+    LEVEL_THRESHOLDS,
+    ensure_wallet_and_missions,
+    unlock_cosmetic_item,
+)
+from app.services.game_engine import (
+    GAME_CATALOGUE,
+    generate_puzzle_or_riddle,
+    get_game_challenge,
+    submit_game_result,
+)
+from app.services.offline_sync import process_offline_sync_batch
+
+
+router = APIRouter(tags=["games-gamification-analytics-offline"])
+
+
+@router.get("/games/catalogue")
+def list_games(current_user: User = Depends(get_current_user)) -> list:
+    return GAME_CATALOGUE
+
+
+@router.get("/games/{game_id}/challenge")
+def fetch_game_challenge(
+    game_id: str, difficulty: str = "beginner", current_user: User = Depends(get_current_user)
+) -> dict:
+    return get_game_challenge(game_id, difficulty)
+
+
+@router.post("/games/puzzle-generate")
+async def generate_ai_puzzle(
+    subject: str = "Science",
+    topic: str = "Photosynthesis",
+    language: str = "en",
+    difficulty: str = "beginner",
+    question_type: str = "riddle",
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return await generate_puzzle_or_riddle(
+        db,
+        owner_id=current_user.id,
+        subject=subject,
+        topic=topic,
+        language=language,
+        difficulty=difficulty,
+        question_type=question_type,
+    )
+
+
+@router.post("/games/submit")
+def submit_game(
+    payload: GameSubmitRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return submit_game_result(db, user_id=current_user.id, payload=payload)
+
+
+@router.get("/gamification/summary")
+def get_gamification_summary(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    wallet = ensure_wallet_and_missions(db, current_user.id)
+    db.commit()
+    today_str = datetime.now(timezone.utc).date().isoformat()
+    missions = db.scalars(
+        select(DailyMission).where(
+            DailyMission.user_id == current_user.id, DailyMission.mission_date == today_str
+        )
+    ).all()
+    badges = db.scalars(select(BadgeAward).where(BadgeAward.user_id == current_user.id)).all()
+    recent_xp = db.scalars(
+        select(XpTransaction)
+        .where(XpTransaction.user_id == current_user.id)
+        .order_by(XpTransaction.created_at.desc())
+        .limit(10)
+    ).all()
+    next_threshold = next((t for t in LEVEL_THRESHOLDS if t > wallet.xp), LEVEL_THRESHOLDS[-1])
+    return {
+        "xp": wallet.xp,
+        "level": wallet.level,
+        "next_level_xp": next_threshold,
+        "coins": wallet.coins,
+        "coins_note": "Virtual learning coins unlock cosmetic themes, avatars, and game hints only (no monetary value).",
+        "current_streak": wallet.current_streak,
+        "longest_streak": wallet.longest_streak,
+        "unlocked_items": json.loads(wallet.unlocked_items_json or "[]"),
+        "shop": COSMETIC_SHOP,
+        "badges": [
+            {"code": b.badge_code, "title": b.title, "description": b.description, "awarded_at": b.awarded_at.isoformat()}
+            for b in badges
+        ],
+        "available_badges": [{"code": k, **v} for k, v in BADGE_CATALOG.items()],
+        "daily_missions": [
+            {
+                "code": m.mission_code,
+                "title": m.title,
+                "progress_count": m.progress_count,
+                "target_count": m.target_count,
+                "xp_reward": m.xp_reward,
+                "completed": m.completed,
+            }
+            for m in missions
+        ],
+        "recent_xp": [
+            {"xp": x.amount_xp, "coins": x.amount_coins, "reason": x.reason, "created_at": x.created_at.isoformat()}
+            for x in recent_xp
+        ],
+    }
+
+
+@router.post("/gamification/shop/{item_id}/unlock")
+def unlock_shop_item(
+    item_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    wallet = unlock_cosmetic_item(db, user_id=current_user.id, item_id=item_id)
+    return {
+        "coins": wallet.coins,
+        "unlocked_items": json.loads(wallet.unlocked_items_json or "[]"),
+    }
+
+
+@router.get("/analytics/overview")
+def get_analytics_overview(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    """Strictly derived from actual database records — zero fabricated learner statistics."""
+    masteries = db.scalars(select(TopicMastery).where(TopicMastery.user_id == current_user.id)).all()
+    attempts = db.scalars(
+        select(AssessmentAttempt)
+        .where(AssessmentAttempt.user_id == current_user.id)
+        .order_by(AssessmentAttempt.submitted_at)
+    ).all()
+    teach_backs = db.scalars(select(TeachBackAttempt).where(TeachBackAttempt.user_id == current_user.id)).all()
+    games = db.scalars(select(GameSession).where(GameSession.user_id == current_user.id)).all()
+    docs_count = len(
+        db.scalars(
+            select(Document.id).where(Document.owner_id == current_user.id, Document.is_deleted.is_(False))
+        ).all()
+    )
+    pending_tasks = len(
+        db.scalars(
+            select(StudyPlanTask.id).where(
+                StudyPlanTask.user_id == current_user.id, StudyPlanTask.status != "completed"
+            )
+        ).all()
+    )
+
+    avg_mastery = round(sum(m.estimated_mastery for m in masteries) / len(masteries), 3) if masteries else 0.0
+    weak_areas = [m.topic for m in masteries if m.estimated_mastery < 0.60]
+    strong_areas = [m.topic for m in masteries if m.estimated_mastery >= 0.75]
+
+    return {
+        "is_empty": len(attempts) == 0 and len(teach_backs) == 0 and len(games) == 0 and docs_count == 0,
+        "summary": {
+            "documents_uploaded": docs_count,
+            "assessments_completed": len(attempts),
+            "teach_backs_completed": len(teach_backs),
+            "games_completed": len(games),
+            "pending_study_tasks": pending_tasks,
+            "average_estimated_mastery": avg_mastery,
+            "weak_areas": weak_areas,
+            "strong_areas": strong_areas,
+        },
+        "quiz_trend": [
+            {
+                "label": f"{a.topic[:14]} ({a.submitted_at.strftime('%m/%d')})",
+                "score_pct": round((a.score / max(1.0, a.max_score)) * 100.0, 1),
+            }
+            for a in attempts[-10:]
+        ],
+        "topic_mastery_chart": [
+            {
+                "topic": m.topic,
+                "mastery_pct": round(m.estimated_mastery * 100.0, 1),
+                "accuracy_pct": round(m.accuracy_score * 100.0, 1),
+                "shuhari": m.shuhari_stage.upper(),
+            }
+            for m in masteries
+        ],
+        "methodology_note": "All counts and charts reflect actual recorded assessments, Teach-Back attempts, and game completions.",
+    }
+
+
+@router.get("/offline/packs")
+def get_offline_download_packs(
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    """Package learner's saved documents, pages, flashcards, and offline quiz bank into a portable JSON pack."""
+    docs = db.scalars(
+        select(Document).where(Document.owner_id == current_user.id, Document.is_deleted.is_(False))
+    ).all()
+    from app.models.models import DocumentPage, Flashcard
+    from app.services.sample_content import DIAGNOSTIC_BANK
+
+    packs = []
+    for d in docs:
+        pages = db.scalars(
+            select(DocumentPage).where(DocumentPage.document_id == d.id).order_by(DocumentPage.page_number)
+        ).all()
+        packs.append(
+            {
+                "pack_id": f"doc-{d.id}",
+                "document_id": d.id,
+                "title": d.title,
+                "subject": d.subject,
+                "is_sample_demo": d.is_sample_demo,
+                "pages": [
+                    {"page_number": p.page_number, "chapter_title": p.chapter_title, "text": p.cleaned_text}
+                    for p in pages
+                ],
+                "offline_quizzes": DIAGNOSTIC_BANK,
+            }
+        )
+
+    cards = db.scalars(select(Flashcard).where(Flashcard.user_id == current_user.id)).all()
+    return {
+        "packs": packs,
+        "flashcards": [
+            {"id": c.id, "topic": c.topic, "front": c.front, "back": c.back, "source_page": c.source_page}
+            for c in cards
+        ],
+        "offline_notice": "Downloaded lessons, flashcards, and quiz packs work offline. Live GenAI tutor generation requires internet connectivity.",
+    }
+
+
+@router.post("/offline/sync")
+def sync_offline_events(
+    payload: OfflineSyncBatchRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    return process_offline_sync_batch(db, user_id=current_user.id, events=payload.events)
