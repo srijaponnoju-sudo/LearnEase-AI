@@ -25,6 +25,7 @@ build/
 *.db
 *.sqlite
 *.sqlite3
+storage/
 backend/storage/
 backend/uploads/
 backend/faiss_indexes/

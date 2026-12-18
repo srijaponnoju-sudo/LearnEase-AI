@@ -10,8 +10,12 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 # Configure test environment before importing app modules
+import shutil
+
 TEST_DB_PATH = Path(__file__).resolve().parent / "test_learnease.db"
+TEST_STORAGE_PATH = Path(__file__).resolve().parent / "test_storage"
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_PATH.as_posix()}"
+os.environ["STORAGE_DIR"] = str(TEST_STORAGE_PATH)
 os.environ["GEMINI_API_KEY"] = ""
 os.environ["GROQ_API_KEY"] = ""
 
@@ -46,6 +50,8 @@ def setup_test_db() -> Generator[None, None, None]:
             TEST_DB_PATH.unlink()
         except PermissionError:
             pass
+    if TEST_STORAGE_PATH.exists():
+        shutil.rmtree(TEST_STORAGE_PATH, ignore_errors=True)
     Base.metadata.create_all(bind=test_engine)
     yield
     Base.metadata.drop_all(bind=test_engine)
@@ -56,6 +62,8 @@ def setup_test_db() -> Generator[None, None, None]:
             TEST_DB_PATH.unlink()
         except PermissionError:
             pass
+    if TEST_STORAGE_PATH.exists():
+        shutil.rmtree(TEST_STORAGE_PATH, ignore_errors=True)
 
 
 @pytest.fixture
