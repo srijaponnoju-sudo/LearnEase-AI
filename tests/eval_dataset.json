@@ -1,0 +1,66 @@
+[
+  {
+    "id": "eval-1",
+    "language": "te",
+    "query": "కిరణజన్య సంయోగక్రియ అంటే ఏమిటి? హరితరేణువు పాత్ర ఏమిటి?",
+    "expected_page": 1,
+    "expected_keyword": "chlorophyll",
+    "should_abstain": false
+  },
+  {
+    "id": "eval-2",
+    "language": "mixed_te_en",
+    "query": "Ohm's Law లో voltage మరియు నిరోధం (resistance) సంబంధం ఏమిటి?",
+    "expected_page": 2,
+    "expected_keyword": "ohm",
+    "should_abstain": false
+  },
+  {
+    "id": "eval-3",
+    "language": "hi",
+    "query": "प्रकाश संश्लेषण में ग्लूकोज और ऑक्सीजन कैसे बनते हैं?",
+    "expected_page": 1,
+    "expected_keyword": "photosynthesis",
+    "should_abstain": false
+  },
+  {
+    "id": "eval-4",
+    "language": "te",
+    "query": "శాతం (percentage) తగ్గింపును మార్కెట్‌లో ఎలా లెక్కిస్తారు?",
+    "expected_page": 3,
+    "expected_keyword": "discount",
+    "should_abstain": false
+  },
+  {
+    "id": "eval-5",
+    "language": "te",
+    "query": "స్టాక్ మరియు క్యూ మధ్య తేడా ఏమిటి? పునరావృతం (recursion) బేస్ కేస్ ఎందుకు అవసరం?",
+    "expected_page": 4,
+    "expected_keyword": "lifo",
+    "should_abstain": false
+  },
+  {
+    "id": "eval-6",
+    "language": "en",
+    "query": "How do you calculate the discount amount from a marked price?",
+    "expected_page": 3,
+    "expected_keyword": "marked price",
+    "should_abstain": false
+  },
+  {
+    "id": "eval-7",
+    "language": "en",
+    "query": "What is the exact price of Saturn's rings in rupees?",
+    "expected_page": null,
+    "expected_keyword": null,
+    "should_abstain": true
+  },
+  {
+    "id": "eval-8",
+    "language": "te",
+    "query": "బృహస్పతి గ్రహంపై ఉన్న కొత్త క్రికెట్ స్టేడియం పేరు ఏమిటి?",
+    "expected_page": null,
+    "expected_keyword": null,
+    "should_abstain": true
+  }
+]
