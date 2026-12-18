@@ -12,6 +12,11 @@ class DocumentOut(BaseModel):
     id: int
     title: str
     subject: str
+    education_level_id: Optional[str] = None
+    board_id: Optional[str] = None
+    stream_id: Optional[str] = None
+    source_type: str = "uploaded_student"
+    processing_status: str = "indexed"
     filename: str
     file_type: str
     file_size_bytes: int
@@ -59,11 +64,21 @@ class ExplanationBreakdown(BaseModel):
 class TutorAskRequest(BaseModel):
     session_id: Optional[int] = None
     document_id: Optional[int] = None
+    subject: Optional[str] = None
     chapter: Optional[str] = None
+    topic: Optional[str] = None
     question: str = Field(min_length=2, max_length=2000)
     language: Optional[LanguageCode] = None
     teaching_mode: TeachingMode = "patient"
     action_hint: Optional[str] = None  # explain_again | simpler | example | visual | summarize
+
+
+class SessionRenameRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=180)
+
+
+class MessageFeedbackRequest(BaseModel):
+    helpful: int = Field(ge=-1, le=1)  # 1 helpful, -1 not helpful, 0 neutral
 
 
 class TutorAnswerResponse(BaseModel):

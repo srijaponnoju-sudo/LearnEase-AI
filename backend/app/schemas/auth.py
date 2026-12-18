@@ -1,7 +1,7 @@
 """Schemas for authentication, users, learner onboarding profiles, and accessibility."""
 
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, EmailStr, Field
 
@@ -42,8 +42,15 @@ class UserSummary(BaseModel):
 
 
 class LearnerProfileOut(BaseModel):
+    preferred_name: Optional[str] = None
     preferred_language: LanguageCode
+    additional_languages: List[str] = ["en"]
+    education_level_id: str = "school_6_10"
     education_level: str
+    board_id: Optional[str] = None
+    class_or_year: Optional[str] = None
+    stream_id: Optional[str] = None
+    selected_subjects: List[str] = []
     subject_goal: str
     reading_complexity: ReadingComplexity
     daily_study_minutes: int
@@ -54,9 +61,16 @@ class LearnerProfileOut(BaseModel):
 
 
 class OnboardingUpdateRequest(BaseModel):
+    preferred_name: Optional[str] = Field(default=None, max_length=120)
     preferred_language: LanguageCode = "te"
-    education_level: str = Field(min_length=2, max_length=50)
-    subject_goal: str = Field(min_length=2, max_length=120)
+    additional_languages: List[str] = ["en"]
+    education_level_id: str = Field(default="school_6_10", max_length=40)
+    education_level: str = Field(min_length=2, max_length=80)
+    board_id: Optional[str] = Field(default=None, max_length=60)
+    class_or_year: Optional[str] = Field(default=None, max_length=40)
+    stream_id: Optional[str] = Field(default=None, max_length=60)
+    selected_subjects: List[str] = []
+    subject_goal: str = Field(min_length=2, max_length=200)
     reading_complexity: ReadingComplexity = "beginner"
     daily_study_minutes: int = Field(ge=5, le=480, default=30)
     exam_date: Optional[str] = Field(default=None, max_length=20)
