@@ -1,0 +1,14 @@
+[project]
+name = "learnease-ai-backend"
+version = "0.1.0"
+description = "LearnEase AI — Adaptive, Multilingual, Accessible and Gamified Learning Ecosystem Backend"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests", "tests"]
+pythonpath = ["backend"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra -q"
