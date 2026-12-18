@@ -1,17 +1,22 @@
-"""Personal AI Tutor and provider status endpoints."""
+"""Personal AI Tutor, persistent session management, feedback, and provider status endpoints."""
 
 import json
 from typing import List
 
-from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
 from app.core.rate_limit import limiter
 from app.db.session import get_db
 from app.models.models import ChatMessage, Document, LearningSession, SourceCitation, User
-from app.schemas.learning import TutorAnswerResponse, TutorAskRequest
+from app.schemas.learning import (
+    MessageFeedbackRequest,
+    SessionRenameRequest,
+    TutorAnswerResponse,
+    TutorAskRequest,
+)
 from app.services.ai_provider import ai_manager
 from app.services.tutor_service import answer_tutor_question
 
@@ -41,7 +46,7 @@ def list_sessions(current_user: User = Depends(get_current_user), db: Session = 
         select(LearningSession)
         .where(LearningSession.user_id == current_user.id)
         .order_by(LearningSession.created_at.desc())
-        .limit(20)
+        .limit(30)
     ).all()
     out = []
     for s in sessions:
@@ -60,6 +65,7 @@ def list_sessions(current_user: User = Depends(get_current_user), db: Session = 
                     "ai_mode": m.ai_mode,
                     "evidence_status": m.evidence_status,
                     "abstained": m.abstained,
+                    "helpful_feedback": m.helpful_feedback,
                     "breakdown": json.loads(m.explanation_breakdown_json) if m.explanation_breakdown_json else None,
                     "citations": [
                         {
@@ -80,8 +86,10 @@ def list_sessions(current_user: User = Depends(get_current_user), db: Session = 
         out.append(
             {
                 "id": s.id,
+                "title": s.title or doc_title or "Study Chat",
                 "document_id": s.document_id,
                 "document_title": doc_title,
+                "subject": s.subject,
                 "teaching_mode": s.teaching_mode,
                 "language": s.language,
                 "created_at": s.created_at.isoformat(),
@@ -89,3 +97,77 @@ def list_sessions(current_user: User = Depends(get_current_user), db: Session = 
             }
         )
     return out
+
+
+@router.patch("/tutor/sessions/{session_id}")
+def rename_session(
+    session_id: int,
+    payload: SessionRenameRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    session = db.scalar(
+        select(LearningSession).where(
+            LearningSession.id == session_id, LearningSession.user_id == current_user.id
+        )
+    )
+    if session is None:
+        raise HTTPException(status_code=404, detail="Conversation session not found.")
+    session.title = payload.title.strip()
+    db.commit()
+    return {"id": session.id, "title": session.title}
+
+
+@router.delete("/tutor/sessions/{session_id}/messages")
+def clear_session_messages(
+    session_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    session = db.scalar(
+        select(LearningSession).where(
+            LearningSession.id == session_id, LearningSession.user_id == current_user.id
+        )
+    )
+    if session is None:
+        raise HTTPException(status_code=404, detail="Conversation session not found.")
+    db.execute(delete(ChatMessage).where(ChatMessage.session_id == session.id))
+    db.commit()
+    return {"status": "cleared", "session_id": session.id}
+
+
+@router.delete("/tutor/sessions/{session_id}")
+def delete_session(
+    session_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    session = db.scalar(
+        select(LearningSession).where(
+            LearningSession.id == session_id, LearningSession.user_id == current_user.id
+        )
+    )
+    if session is None:
+        raise HTTPException(status_code=404, detail="Conversation session not found.")
+    db.delete(session)
+    db.commit()
+    return {"status": "deleted", "session_id": session_id}
+
+
+@router.post("/tutor/messages/{message_id}/feedback")
+def rate_message_feedback(
+    message_id: int,
+    payload: MessageFeedbackRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    msg = db.scalar(
+        select(ChatMessage)
+        .join(LearningSession, ChatMessage.session_id == LearningSession.id)
+        .where(ChatMessage.id == message_id, LearningSession.user_id == current_user.id)
+    )
+    if msg is None:
+        raise HTTPException(status_code=404, detail="Message not found.")
+    msg.helpful_feedback = payload.helpful
+    db.commit()
+    return {"id": msg.id, "helpful_feedback": msg.helpful_feedback}

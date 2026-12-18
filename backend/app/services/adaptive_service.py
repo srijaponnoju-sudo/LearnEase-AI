@@ -121,8 +121,8 @@ def update_mastery_from_assessment(
 
     if tm.estimated_mastery >= 0.80 and tm.attempt_count >= 3:
         tm.kanban_status = "mastered"
-    elif score_ratio < 0.60:
-        tm.kanban_status = "needs_revision"
+    elif score_ratio < 0.70:
+        tm.kanban_status = "practising"
     else:
         tm.kanban_status = "learning"
 
@@ -232,14 +232,18 @@ def generate_learning_recommendations(db: Session, user_id: int) -> List[Dict[st
                     break
 
     if not recs:
+        from app.models.models import LearnerProfile
+
+        prof = db.scalar(select(LearnerProfile).where(LearnerProfile.user_id == user_id))
+        goal_label = prof.subject_goal if prof else "your chosen subjects"
         recs.append(
             {
                 "priority": 1,
                 "type": "diagnostic_start",
-                "topic": "Diagnostic Baseline",
-                "subject": "Core STEM",
-                "title": "Start with a quick 5-question diagnostic or open the Demo Textbook",
-                "reason": "No recorded attempts yet — complete a short check so recommendations reflect your real performance.",
+                "topic": goal_label,
+                "subject": goal_label,
+                "title": f"Begin practicing or ask AI Tutor about {goal_label}",
+                "reason": "No recorded attempts yet — complete one practice check or ask a question so recommendations adapt to you.",
                 "action_route": "/practice",
             }
         )

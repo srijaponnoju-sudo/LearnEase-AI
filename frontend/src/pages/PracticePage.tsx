@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, MessageSquareHeart, Mic, Sparkles } from 'lucide-react';
+import { AlertCircle, Bot, CheckCircle2, MessageSquareHeart, Mic, Sparkles } from 'lucide-react';
+import { triggerContextualTutor } from '../components/FloatingTutorAgent';
 import { useApp } from '../context/AppContext';
 import { apiRequest } from '../lib/api';
 import { getSpeechCapabilities, startSpeechRecognition } from '../lib/speech';
@@ -10,6 +11,7 @@ interface PracticeQ {
   topic: string;
   subject: string;
   difficulty: number;
+  question_type: string;
   question_text: string;
   options: string[];
   expected_answer: string;
@@ -59,6 +61,8 @@ export const PracticePage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<'quiz' | 'teachback' | 'descriptive'>('quiz');
   const [stageFilter, setStageFilter] = useState<string>(searchParams.get('stage_id') || '');
+  const [subjectFilter, setSubjectFilter] = useState<string>(searchParams.get('topic') || '');
+  const [typeFilter, setTypeFilter] = useState<string>('');
 
   const [questions, setQuestions] = useState<PracticeQ[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -66,7 +70,7 @@ export const PracticePage: React.FC = () => {
   const [showHintId, setShowHintId] = useState<string | null>(null);
 
   // Teach-Back state
-  const [tbTopic, setTbTopic] = useState('Stacks and Queues');
+  const [tbTopic, setTbTopic] = useState('Linear Equations');
   const [tbExplanation, setTbExplanation] = useState('');
   const [tbResult, setTbResult] = useState<TeachBackRes | null>(null);
   const [tbLoading, setTbLoading] = useState(false);
@@ -87,15 +91,19 @@ export const PracticePage: React.FC = () => {
   const speechCaps = getSpeechCapabilities();
 
   useEffect(() => {
-    const query = stageFilter ? `?stage_id=${encodeURIComponent(stageFilter)}` : '';
-    apiRequest<PracticeQ[]>(`/assessments/practice-bank${query}`)
+    const params = new URLSearchParams();
+    if (stageFilter) params.set('stage_id', stageFilter);
+    if (subjectFilter) params.set('subject', subjectFilter);
+    if (typeFilter) params.set('question_type', typeFilter);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    apiRequest<PracticeQ[]>(`/assessments/practice-bank${qs}`)
       .then((list) => {
         setQuestions(list);
         setAnswers({});
         setQuizResult(null);
       })
       .catch(() => setQuestions([]));
-  }, [stageFilter]);
+  }, [stageFilter, subjectFilter, typeFilter]);
 
   const submitQuiz = async () => {
     const answered = questions.filter((q) => answers[q.question_id]);
@@ -205,19 +213,53 @@ export const PracticePage: React.FC = () => {
         </div>
 
         {tab === 'quiz' && (
-          <select
-            aria-label="Filter practice by curriculum level"
-            value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl border text-sm font-medium"
-          >
-            <option value="">All Streams & Levels</option>
-            <option value="nursery_primary">Nursery – Class 5</option>
-            <option value="school_6_10">Class 6 – 10 (SSC & CBSE)</option>
-            <option value="intermediate">Intermediate (MPC / BiPC)</option>
-            <option value="diploma">Diploma (All Branches)</option>
-            <option value="btech">B.Tech Engineering (All Branches)</option>
-          </select>
+          <div className="flex flex-wrap gap-2">
+            <select
+              aria-label="Filter practice by curriculum level"
+              value={stageFilter}
+              onChange={(e) => setStageFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium"
+            >
+              <option value="">All Levels</option>
+              <option value="nursery_primary">Nursery – Class 5</option>
+              <option value="school_6_10">Class 6 – 10 (SSC & CBSE)</option>
+              <option value="intermediate">Intermediate (MPC / BiPC)</option>
+              <option value="diploma">Diploma (All Branches)</option>
+              <option value="btech">B.Tech Engineering</option>
+            </select>
+
+            <select
+              aria-label="Filter practice by subject"
+              value={subjectFilter}
+              onChange={(e) => setSubjectFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium"
+            >
+              <option value="">All Subjects</option>
+              <option value="Mathematics">Mathematics</option>
+              <option value="Physics">Physics</option>
+              <option value="Chemistry">Chemistry</option>
+              <option value="Biology">Biology</option>
+              <option value="History">History</option>
+              <option value="Geography">Geography</option>
+              <option value="Data Structures & Algorithms">CS / Data Structures</option>
+              <option value="Database Management Systems">Engineering / DBMS</option>
+              <option value="Digital Electronics">Digital Electronics</option>
+            </select>
+
+            <select
+              aria-label="Filter by question format"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium"
+            >
+              <option value="">All Formats</option>
+              <option value="mcq">Multiple Choice</option>
+              <option value="true_false">True / False</option>
+              <option value="fill_blank">Fill in the Blanks</option>
+              <option value="numerical">Numerical</option>
+              <option value="coding">Coding</option>
+            </select>
+          </div>
         )}
       </div>
 
@@ -225,41 +267,67 @@ export const PracticePage: React.FC = () => {
         <div className="space-y-4">
           {questions.map((q) => (
             <fieldset key={q.question_id} className="card-surface p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2 text-xs text-ink-secondary">
+              <div className="flex items-center justify-between gap-2 text-xs text-ink-secondary flex-wrap">
                 <span>
-                  {q.subject} · {q.topic} · Level {q.difficulty}
+                  {q.subject} · {q.topic} · {q.question_type.toUpperCase()} · Level {q.difficulty}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowHintId(showHintId === q.question_id ? null : q.question_id)}
-                  className="text-brand-blue underline"
-                >
-                  {showHintId === q.question_id ? 'Hide Hint' : 'Show Hint'}
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      triggerContextualTutor({
+                        prompt: `Help me understand this ${q.subject} question without giving away the answer directly: "${q.question_text}"`,
+                        subject: q.subject,
+                        topic: q.topic,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 text-brand-teal font-semibold hover:underline"
+                  >
+                    <Bot className="w-3.5 h-3.5" /> Ask About This Question
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowHintId(showHintId === q.question_id ? null : q.question_id)}
+                    className="text-brand-blue underline"
+                  >
+                    {showHintId === q.question_id ? 'Hide Hint' : 'Show Hint'}
+                  </button>
+                </div>
               </div>
               <legend className="font-semibold text-base">{q.question_text}</legend>
               {showHintId === q.question_id && (
                 <div className="p-2.5 rounded-lg bg-surface-muted text-xs text-ink-secondary">Hint: {q.hint}</div>
               )}
-              <div className="grid sm:grid-cols-2 gap-2.5">
-                {q.options.map((opt) => (
-                  <label
-                    key={opt}
-                    className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer text-sm ${
-                      answers[q.question_id] === opt ? 'border-brand-blue tint-blue font-semibold' : 'border-[var(--color-border)]'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name={q.question_id}
-                      value={opt}
-                      checked={answers[q.question_id] === opt}
-                      onChange={() => setAnswers((p) => ({ ...p, [q.question_id]: opt }))}
-                    />
-                    <span>{opt}</span>
-                  </label>
-                ))}
-              </div>
+              {q.options && q.options.length > 0 ? (
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  {q.options.map((opt) => (
+                    <label
+                      key={opt}
+                      className={`flex items-center gap-2.5 p-3 rounded-xl border cursor-pointer text-sm ${
+                        answers[q.question_id] === opt ? 'border-brand-blue tint-blue font-semibold' : 'border-[var(--color-border)]'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name={q.question_id}
+                        value={opt}
+                        checked={answers[q.question_id] === opt}
+                        onChange={() => setAnswers((p) => ({ ...p, [q.question_id]: opt }))}
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <input
+                  type="text"
+                  aria-label={`Answer for ${q.question_text}`}
+                  value={answers[q.question_id] || ''}
+                  onChange={(e) => setAnswers((p) => ({ ...p, [q.question_id]: e.target.value }))}
+                  placeholder="Type your exact answer..."
+                  className="w-full sm:w-96 px-3.5 py-2.5 rounded-xl border text-sm"
+                />
+              )}
             </fieldset>
           ))}
 

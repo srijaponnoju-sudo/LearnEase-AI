@@ -10,13 +10,13 @@ interface TopicMasteryItem {
   topic: string;
   estimated_mastery: number;
   shuhari_stage: 'shu' | 'ha' | 'ri';
-  kanban_status: 'to_learn' | 'learning' | 'needs_revision' | 'mastered';
+  kanban_status: 'to_learn' | 'learning' | 'practising' | 'needs_revision' | 'mastered';
 }
 
 const COLUMNS = [
   { id: 'to_learn', label: 'TO LEARN' },
   { id: 'learning', label: 'LEARNING' },
-  { id: 'needs_revision', label: 'NEEDS REVISION' },
+  { id: 'practising', label: 'PRACTISING' },
   { id: 'mastered', label: 'MASTERED' },
 ] as const;
 
@@ -88,7 +88,11 @@ export const MyLearningPage: React.FC = () => {
       {/* Kanban Board */}
       <section className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Learning Kanban Board">
         {COLUMNS.map((col) => {
-          const cards = topics.filter((tItem) => tItem.kanban_status === col.id);
+          const cards = topics.filter((tItem) =>
+            col.id === 'practising'
+              ? tItem.kanban_status === 'practising' || tItem.kanban_status === 'needs_revision'
+              : tItem.kanban_status === col.id,
+          );
           return (
             <div key={col.id} className="card-surface p-4 space-y-3">
               <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-2">

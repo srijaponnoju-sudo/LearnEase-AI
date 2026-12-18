@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { LangCode } from '../i18n/translations';
+import { FloatingTutorAgent } from './FloatingTutorAgent';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
 export const Layout: React.FC = () => {
@@ -33,7 +34,7 @@ export const Layout: React.FC = () => {
     {
       heading: 'Learn',
       items: [
-        { to: '/', label: t.nav.home, icon: Home },
+        { to: '/dashboard', label: t.nav.home, icon: Home },
         { to: '/my-learning', label: t.nav.myLearning, icon: GraduationCap },
         { to: '/tutor', label: t.nav.tutor, icon: MessageSquareText },
         { to: '/library', label: t.nav.library, icon: Library },
@@ -66,7 +67,7 @@ export const Layout: React.FC = () => {
   ];
 
   const mobileBottomItems = [
-    { to: '/', label: t.nav.home, icon: Home },
+    { to: '/dashboard', label: t.nav.home, icon: Home },
     { to: '/tutor', label: t.nav.tutor, icon: MessageSquareText },
     { to: '/practice', label: t.nav.practice, icon: Sparkles },
     { to: '/games', label: t.nav.games, icon: Gamepad2 },
@@ -322,6 +323,9 @@ export const Layout: React.FC = () => {
           );
         })}
       </nav>
+
+      {/* Global Contextual AI Chatbot Launcher */}
+      <FloatingTutorAgent />
 
       {/* Accessible Toast Region */}
       <div className="fixed bottom-20 lg:bottom-4 right-4 z-50 space-y-2 max-w-sm" aria-live="polite">

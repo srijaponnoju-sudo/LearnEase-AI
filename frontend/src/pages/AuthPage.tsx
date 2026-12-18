@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BookOpenCheck, Globe2, GraduationCap, ShieldCheck, Sparkles } from 'lucide-react';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { useApp } from '../context/AppContext';
@@ -21,7 +21,15 @@ interface AuthResponse {
 export const AuthPage: React.FC = () => {
   const { loginSuccess, notify, t, language, setLanguage } = useApp();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'login' | 'register'>('register');
+  const [searchParams] = useSearchParams();
+  const [mode, setMode] = useState<'login' | 'register'>(() =>
+    searchParams.get('mode') === 'login' ? 'login' : 'register',
+  );
+
+  useEffect(() => {
+    const m = searchParams.get('mode');
+    if (m === 'login' || m === 'register') setMode(m);
+  }, [searchParams]);
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
@@ -50,7 +58,7 @@ export const AuthPage: React.FC = () => {
           : 'Signed in successfully.',
         'success',
       );
-      navigate(data.user.onboarding_completed ? '/' : '/onboarding');
+      navigate(data.user.onboarding_completed ? '/dashboard' : '/onboarding');
     } catch (err) {
       setErrorMsg(err instanceof ApiError ? err.message : 'Unable to connect to server.');
     } finally {
@@ -62,13 +70,13 @@ export const AuthPage: React.FC = () => {
     <div className="min-h-screen bg-surface-bg text-ink-main flex flex-col">
       {/* Top Bar with instant Theme & Language Controls */}
       <header className="border-b border-[var(--color-border)] bg-surface-card/90 backdrop-blur px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+        <Link to="/" className="flex items-center gap-2.5">
           <img src="/icons/learnease-icon.svg" alt="LearnEase AI" className="w-9 h-9 rounded-xl" />
           <div>
             <div className="font-bold text-base leading-tight">LearnEase AI</div>
             <div className="text-[11px] text-ink-secondary hidden sm:block">{t.tagline}</div>
           </div>
-        </div>
+        </Link>
         <div className="flex items-center gap-2">
           <ThemeSwitcher />
           <select

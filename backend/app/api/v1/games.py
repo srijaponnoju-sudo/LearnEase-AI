@@ -16,6 +16,8 @@ from app.models.models import (
     DailyMission,
     Document,
     GameSession,
+    GeneratedResource,
+    MisconceptionRecord,
     StudyPlanTask,
     TeachBackAttempt,
     TopicMastery,
@@ -56,8 +58,8 @@ def fetch_game_challenge(
 
 @router.post("/games/puzzle-generate")
 async def generate_ai_puzzle(
-    subject: str = "Science",
-    topic: str = "Photosynthesis",
+    subject: str = "Mathematics",
+    topic: str = "Linear Equations",
     language: str = "en",
     difficulty: str = "beginner",
     question_type: str = "riddle",
@@ -157,35 +159,71 @@ def get_analytics_overview(current_user: User = Depends(get_current_user), db: S
     ).all()
     teach_backs = db.scalars(select(TeachBackAttempt).where(TeachBackAttempt.user_id == current_user.id)).all()
     games = db.scalars(select(GameSession).where(GameSession.user_id == current_user.id)).all()
-    docs_count = len(
-        db.scalars(
-            select(Document.id).where(Document.owner_id == current_user.id, Document.is_deleted.is_(False))
-        ).all()
-    )
-    pending_tasks = len(
-        db.scalars(
-            select(StudyPlanTask.id).where(
-                StudyPlanTask.user_id == current_user.id, StudyPlanTask.status != "completed"
-            )
-        ).all()
-    )
+    misconceptions = db.scalars(select(MisconceptionRecord).where(MisconceptionRecord.user_id == current_user.id)).all()
+    saved_resources = db.scalars(
+        select(GeneratedResource).where(GeneratedResource.user_id == current_user.id).order_by(GeneratedResource.created_at.desc()).limit(5)
+    ).all()
+    docs = db.scalars(
+        select(Document).where(Document.owner_id == current_user.id, Document.is_deleted.is_(False)).order_by(Document.created_at.desc())
+    ).all()
+    tasks = db.scalars(select(StudyPlanTask).where(StudyPlanTask.user_id == current_user.id)).all()
+    pending_tasks = len([t for t in tasks if t.status != "completed"])
+    completed_lessons = len([t for t in tasks if t.status == "completed"])
 
     avg_mastery = round(sum(m.estimated_mastery for m in masteries) / len(masteries), 3) if masteries else 0.0
     weak_areas = [m.topic for m in masteries if m.estimated_mastery < 0.60]
     strong_areas = [m.topic for m in masteries if m.estimated_mastery >= 0.75]
+    resolved_misconceptions = len([m for m in misconceptions if m.status == "resolved"])
+
+    # Subject-wise progress aggregation from real TopicMastery records
+    subject_buckets: dict[str, list[float]] = {}
+    for m in masteries:
+        subject_buckets.setdefault(m.subject, []).append(m.estimated_mastery)
+    subject_progress = [
+        {
+            "subject": subj,
+            "avg_mastery_pct": round((sum(vals) / len(vals)) * 100.0, 1),
+            "topic_count": len(vals),
+        }
+        for subj, vals in subject_buckets.items()
+    ]
 
     return {
-        "is_empty": len(attempts) == 0 and len(teach_backs) == 0 and len(games) == 0 and docs_count == 0,
+        "is_empty": len(attempts) == 0 and len(teach_backs) == 0 and len(games) == 0 and len(docs) == 0,
         "summary": {
-            "documents_uploaded": docs_count,
+            "documents_uploaded": len(docs),
             "assessments_completed": len(attempts),
             "teach_backs_completed": len(teach_backs),
             "games_completed": len(games),
             "pending_study_tasks": pending_tasks,
+            "lessons_completed": completed_lessons,
+            "misconceptions_resolved": resolved_misconceptions,
+            "active_misconceptions": len(misconceptions) - resolved_misconceptions,
             "average_estimated_mastery": avg_mastery,
             "weak_areas": weak_areas,
             "strong_areas": strong_areas,
         },
+        "subject_progress": subject_progress,
+        "recent_assessments": [
+            {
+                "id": a.id,
+                "subject": a.subject,
+                "topic": a.topic,
+                "score": a.score,
+                "max_score": a.max_score,
+                "submitted_at": a.submitted_at.isoformat(),
+            }
+            for a in reversed(attempts[-5:])
+        ],
+        "recent_resources": [
+            {
+                "id": r.id,
+                "title": r.title,
+                "resource_type": r.resource_type,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in saved_resources
+        ],
         "quiz_trend": [
             {
                 "label": f"{a.topic[:14]} ({a.submitted_at.strftime('%m/%d')})",
@@ -196,13 +234,14 @@ def get_analytics_overview(current_user: User = Depends(get_current_user), db: S
         "topic_mastery_chart": [
             {
                 "topic": m.topic,
+                "subject": m.subject,
                 "mastery_pct": round(m.estimated_mastery * 100.0, 1),
                 "accuracy_pct": round(m.accuracy_score * 100.0, 1),
                 "shuhari": m.shuhari_stage.upper(),
             }
             for m in masteries
         ],
-        "methodology_note": "All counts and charts reflect actual recorded assessments, Teach-Back attempts, and game completions.",
+        "methodology_note": "All counts, subject breakdowns, and charts reflect actual persisted database records.",
     }
 
 

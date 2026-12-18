@@ -1,5 +1,7 @@
 """Learner profile, onboarding, and accessibility preference endpoints."""
 
+import json
+
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -19,17 +21,17 @@ from app.services.auth_service import save_onboarding, update_accessibility
 router = APIRouter(tags=["profile-accessibility"])
 
 
-@router.get("/profile", response_model=LearnerProfileOut)
-def get_profile(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> LearnerProfileOut:
-    profile = db.scalar(select(LearnerProfile).where(LearnerProfile.user_id == current_user.id))
-    if profile is None:
-        profile = LearnerProfile(user_id=current_user.id)
-        db.add(profile)
-        db.commit()
-        db.refresh(profile)
+def _profile_to_out(profile: LearnerProfile, user: User) -> LearnerProfileOut:
     return LearnerProfileOut(
+        preferred_name=profile.preferred_name or user.full_name,
         preferred_language=profile.preferred_language,  # type: ignore[arg-type]
+        additional_languages=json.loads(profile.additional_languages_json or '["en"]'),
+        education_level_id=profile.education_level_id or "school_6_10",
         education_level=profile.education_level,
+        board_id=profile.board_id,
+        class_or_year=profile.class_or_year,
+        stream_id=profile.stream_id,
+        selected_subjects=json.loads(profile.selected_subjects_json or "[]"),
         subject_goal=profile.subject_goal,
         reading_complexity=profile.reading_complexity,  # type: ignore[arg-type]
         daily_study_minutes=profile.daily_study_minutes,
@@ -38,6 +40,17 @@ def get_profile(current_user: User = Depends(get_current_user), db: Session = De
         onboarding_completed=profile.onboarding_completed,
         diagnostic_score=profile.diagnostic_score,
     )
+
+
+@router.get("/profile", response_model=LearnerProfileOut)
+def get_profile(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> LearnerProfileOut:
+    profile = db.scalar(select(LearnerProfile).where(LearnerProfile.user_id == current_user.id))
+    if profile is None:
+        profile = LearnerProfile(user_id=current_user.id)
+        db.add(profile)
+        db.commit()
+        db.refresh(profile)
+    return _profile_to_out(profile, current_user)
 
 
 @router.put("/profile/onboarding", response_model=LearnerProfileOut)
@@ -47,17 +60,7 @@ def complete_onboarding(
     db: Session = Depends(get_db),
 ) -> LearnerProfileOut:
     profile, _ = save_onboarding(db, current_user, payload)
-    return LearnerProfileOut(
-        preferred_language=profile.preferred_language,  # type: ignore[arg-type]
-        education_level=profile.education_level,
-        subject_goal=profile.subject_goal,
-        reading_complexity=profile.reading_complexity,  # type: ignore[arg-type]
-        daily_study_minutes=profile.daily_study_minutes,
-        exam_date=profile.exam_date,
-        local_context_preference=profile.local_context_preference,
-        onboarding_completed=profile.onboarding_completed,
-        diagnostic_score=profile.diagnostic_score,
-    )
+    return _profile_to_out(profile, current_user)
 
 
 @router.get("/accessibility", response_model=AccessibilityOut)

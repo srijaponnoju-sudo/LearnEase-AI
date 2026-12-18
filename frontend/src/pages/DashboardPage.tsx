@@ -27,10 +27,15 @@ interface DashboardData {
       teach_backs_completed: number;
       games_completed: number;
       pending_study_tasks: number;
+      lessons_completed?: number;
+      misconceptions_resolved?: number;
       average_estimated_mastery: number;
       weak_areas: string[];
       strong_areas: string[];
     };
+    subject_progress?: Array<{ subject: string; avg_mastery_pct: number; topic_count: number }>;
+    recent_assessments?: Array<{ id: number; subject: string; topic: string; score: number; max_score: number; submitted_at: string }>;
+    recent_resources?: Array<{ id: number; title: string; resource_type: string; created_at: string }>;
     topic_mastery_chart: Array<{ topic: string; mastery_pct: number; shuhari: string }>;
   };
   gamification: {
@@ -310,10 +315,10 @@ export const DashboardPage: React.FC = () => {
             </div>
           </section>
 
-          {/* Continue Learning */}
-          <section className="card-surface p-5">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="font-bold text-base">{t.dashboard.continueLearning}</h2>
+          {/* Continue Learning & Recent Activity */}
+          <section className="card-surface p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-base">{t.dashboard.continueLearning} & Recent Activity</h2>
               <Link to="/library" className="text-xs font-semibold text-brand-blue hover:underline">
                 Open Library →
               </Link>
@@ -325,11 +330,7 @@ export const DashboardPage: React.FC = () => {
             ) : (
               <div className="grid sm:grid-cols-2 gap-3">
                 {docs.slice(0, 4).map((d) => (
-                  <Link
-                    key={d.id}
-                    to="/tutor"
-                    className="card-interactive p-3.5 block"
-                  >
+                  <Link key={d.id} to="/tutor" className="card-interactive p-3.5 block">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-sm truncate">{d.title}</span>
                       {d.is_sample_demo && (
@@ -340,6 +341,40 @@ export const DashboardPage: React.FC = () => {
                     </div>
                     <div className="text-xs text-ink-secondary mt-1">{d.subject}</div>
                   </Link>
+                ))}
+              </div>
+            )}
+
+            {/* Subject-wise progress & recent assessments */}
+            {analytics.subject_progress && analytics.subject_progress.length > 0 && (
+              <div className="pt-3 border-t border-[var(--color-border)] space-y-2">
+                <div className="text-xs font-bold uppercase tracking-wide text-ink-secondary">
+                  Subject-Wise Progress
+                </div>
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  {analytics.subject_progress.map((sp) => (
+                    <div key={sp.subject} className="p-2.5 rounded-xl bg-surface-muted/60 border border-[var(--color-border)]">
+                      <div className="flex justify-between text-xs font-semibold">
+                        <span className="truncate">{sp.subject}</span>
+                        <span>{sp.avg_mastery_pct}%</span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-surface-muted mt-1.5 overflow-hidden">
+                        <div className="h-full bg-brand-teal" style={{ width: `${sp.avg_mastery_pct}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {analytics.recent_assessments && analytics.recent_assessments.length > 0 && (
+              <div className="pt-3 border-t border-[var(--color-border)] space-y-1.5 text-xs">
+                <div className="font-bold uppercase tracking-wide text-ink-secondary">Recent Assessments</div>
+                {analytics.recent_assessments.slice(0, 3).map((ra) => (
+                  <div key={ra.id} className="flex items-center justify-between py-1">
+                    <span>{ra.subject} · {ra.topic}</span>
+                    <span className="font-semibold text-brand-blue">{ra.score}/{ra.max_score}</span>
+                  </div>
                 ))}
               </div>
             )}

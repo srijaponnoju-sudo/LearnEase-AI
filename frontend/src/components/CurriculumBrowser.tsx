@@ -37,7 +37,7 @@ export const CurriculumBrowser: React.FC<CurriculumBrowserProps> = ({
       .then((list) => {
         setStages(list);
         if (list.length > 0) {
-          const defStage = list.find((s) => s.stage_id === 'btech') || list[0];
+          const defStage = list.find((s) => s.stage_id === 'school_6_10') || list[0];
           setActiveStageId(defStage.stage_id);
           if (defStage.branches.length > 0) setActiveBranchId(defStage.branches[0].branch_id);
         }

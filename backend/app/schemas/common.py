@@ -15,5 +15,5 @@ EvidenceStatus = Literal[
 ]
 AiMode = Literal["live", "deterministic_fallback"]
 ReadingComplexity = Literal["beginner", "intermediate", "advanced"]
-KanbanStatus = Literal["to_learn", "learning", "needs_revision", "mastered"]
+KanbanStatus = Literal["to_learn", "learning", "practising", "needs_revision", "mastered"]
 ShuhariStage = Literal["shu", "ha", "ri"]

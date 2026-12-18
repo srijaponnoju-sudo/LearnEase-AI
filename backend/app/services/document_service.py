@@ -302,8 +302,13 @@ def _extract_pages_from_file(
     return pages, is_scanned, ocr_used, (" ".join(warnings) if warnings else None), avg_conf
 
 
-def chunk_pages(pages: List[Dict[str, Any]], max_words: int = 180, overlap_words: int = 35) -> List[Dict[str, Any]]:
-    """Split pages into overlapping semantic chunks preserving page, chapter, section, and confidence."""
+def chunk_pages(
+    pages: List[Dict[str, Any]],
+    subject: str = "General",
+    max_words: int = 180,
+    overlap_words: int = 35,
+) -> List[Dict[str, Any]]:
+    """Split pages into overlapping semantic chunks preserving page, subject, chapter, section, and confidence."""
     chunks: List[Dict[str, Any]] = []
     chunk_idx = 0
 
@@ -312,6 +317,8 @@ def chunk_pages(pages: List[Dict[str, Any]], max_words: int = 180, overlap_words
         if not text:
             continue
         section = _detect_section(text)
+        chunk_subject = p.get("subject") or subject
+        chunk_topic = p.get("topic")
         sentences = re.split(r"(?<=[.!?।\n])\s+", text)
         current_words: List[str] = []
 
@@ -324,8 +331,10 @@ def chunk_pages(pages: List[Dict[str, Any]], max_words: int = 180, overlap_words
                 chunks.append(
                     {
                         "page_number": p["page_number"],
+                        "subject": chunk_subject,
                         "chapter": p["chapter_title"],
                         "section": section,
+                        "topic": chunk_topic,
                         "chunk_index": chunk_idx,
                         "content": chunk_text,
                         "language": detect_script_language(chunk_text),
@@ -342,8 +351,10 @@ def chunk_pages(pages: List[Dict[str, Any]], max_words: int = 180, overlap_words
             chunks.append(
                 {
                     "page_number": p["page_number"],
+                    "subject": chunk_subject,
                     "chapter": p["chapter_title"],
                     "section": section,
+                    "topic": chunk_topic,
                     "chunk_index": chunk_idx,
                     "content": chunk_text,
                     "language": detect_script_language(chunk_text),
@@ -410,11 +421,22 @@ async def ingest_uploaded_document(
     full_sample = " ".join(p["cleaned_text"] for p in pages[:3])
     detected_lang = detect_script_language(full_sample)
     trust_status = "awaiting_review" if (ocr_used and avg_conf < 0.75) else "source_verified"
+    if all(not p["cleaned_text"].strip() for p in pages):
+        proc_status = "requires_correction"
+    elif ocr_used and avg_conf < 0.65:
+        proc_status = "requires_correction"
+    elif warning:
+        proc_status = "partially_processed"
+    else:
+        proc_status = "indexed"
 
+    clean_subj = subject.strip()[:120] or "General"
     doc = Document(
         owner_id=owner_id,
         title=(title or Path(safe_name).stem).strip()[:250],
-        subject=subject.strip()[:120] or "General",
+        subject=clean_subj,
+        source_type="uploaded_student",
+        processing_status=proc_status,
         filename=safe_name,
         file_type=ext.lstrip("."),
         file_size_bytes=len(content),
@@ -444,7 +466,7 @@ async def ingest_uploaded_document(
             )
         )
 
-    for ch in chunk_pages(pages):
+    for ch in chunk_pages(pages, subject=clean_subj):
         db.add(DocumentChunk(document_id=doc.id, **ch))
 
     db.commit()
@@ -453,32 +475,71 @@ async def ingest_uploaded_document(
 
 
 def create_sample_demo_document(
-    db: Session, owner_id: int, stage_id: Optional[str] = None
+    db: Session,
+    owner_id: int,
+    stage_id: Optional[str] = None,
+    subject_filter: Optional[str] = None,
 ) -> Document:
-    """Create a clearly labeled sample textbook chapter matched to the learner's chosen curriculum stage."""
+    """Create a clearly labeled sample textbook matched strictly to the learner's selected stream/subject."""
+    import json
     from app.models.models import LearnerProfile
     from app.services.curriculum_catalog import (
-        get_sample_chapters_for_stage,
+        DISCIPLINE_SAMPLE_LESSONS,
+        get_lessons_for_selection,
         get_stage_for_education_level,
     )
     from app.services.sample_content import SAMPLE_DEMO_CHAPTERS
 
-    if not stage_id:
-        prof = db.scalar(select(LearnerProfile).where(LearnerProfile.user_id == owner_id))
-        if prof is not None and prof.onboarding_completed:
-            stage_id = get_stage_for_education_level(prof.education_level)
+    prof = db.scalar(select(LearnerProfile).where(LearnerProfile.user_id == owner_id))
+    selected_subjects: List[str] = []
+    if prof is not None:
+        try:
+            selected_subjects = json.loads(prof.selected_subjects_json or "[]")
+        except ValueError:
+            selected_subjects = []
+        if not stage_id and prof.onboarding_completed:
+            stage_id = prof.education_level_id or get_stage_for_education_level(prof.education_level)
 
-    stage_labels = {
-        "nursery_primary": ("Nursery–Class 5 Foundations (Sample Demo)", "Primary Foundations"),
-        "school_6_10": ("Class 6–10 SSC & CBSE Core (Sample Demo)", "SSC / CBSE Core"),
-        "intermediate": ("Intermediate MPC/BiPC/CEC Guide (Sample Demo)", "Intermediate"),
-        "diploma": ("Diploma Polytechnic Engineering (Sample Demo)", "Diploma Engineering"),
-        "btech": ("B.Tech Engineering Core Modules (Sample Demo)", "B.Tech Engineering"),
-    }
-    if stage_id and stage_id in stage_labels:
-        doc_title, doc_subject = stage_labels[stage_id]
-        chapters = get_sample_chapters_for_stage(stage_id)
-        filename = f"learnease_sample_{stage_id}.txt"
+    if subject_filter:
+        selected_subjects = [subject_filter]
+
+    if subject_filter and subject_filter in DISCIPLINE_SAMPLE_LESSONS:
+        lesson = DISCIPLINE_SAMPLE_LESSONS[subject_filter]
+        doc_title = f"{lesson['subject']} — Curated Sample Lesson"
+        doc_subject = lesson["subject"]
+        chapters = [
+            {
+                "page_number": 1,
+                "chapter_title": lesson["chapter_title"],
+                "text": lesson["text"],
+                "subject": lesson["subject"],
+                "topic": lesson["topic"],
+            }
+        ]
+        filename = f"learnease_sample_{lesson['subject_id']}.txt"
+    elif stage_id:
+        lessons = get_lessons_for_selection(education_level_id=stage_id, subjects=selected_subjects)
+        stage_names = {
+            "nursery_primary": "Nursery–Class 5 Foundations (Curated Sample)",
+            "school_6_10": "Class 6–10 SSC & CBSE Core (Curated Sample)",
+            "intermediate": "Intermediate Stream Guide (Curated Sample)",
+            "diploma": "Diploma Polytechnic Engineering (Curated Sample)",
+            "btech": "B.Tech Engineering Modules (Curated Sample)",
+        }
+        doc_title = stage_names.get(stage_id, "Curated Sample Study Guide")
+        doc_subject = lessons[0]["subject"] if len(lessons) == 1 else (selected_subjects[0] if selected_subjects else lessons[0]["subject"])
+        chapters = [
+            {
+                "page_number": idx,
+                "chapter_title": l["chapter_title"],
+                "text": l["text"],
+                "subject": l["subject"],
+                "topic": l["topic"],
+            }
+            for idx, l in enumerate(lessons, start=1)
+        ]
+        slug = f"{stage_id}_{doc_subject.lower().replace(' ', '_')[:20]}"
+        filename = f"learnease_sample_{slug}.txt"
     else:
         doc_title = "Sample Foundation Textbook (Demo Mode)"
         doc_subject = "Core STEM Foundations"
@@ -499,7 +560,12 @@ def create_sample_demo_document(
     doc = Document(
         owner_id=owner_id,
         title=doc_title,
+        education_level_id=stage_id or (prof.education_level_id if prof else None),
+        board_id=prof.board_id if prof else None,
+        stream_id=prof.stream_id if prof else None,
         subject=doc_subject,
+        source_type="curated_sample",
+        processing_status="indexed",
         filename=filename,
         file_type="txt",
         file_size_bytes=sum(len(c["text"].encode("utf-8")) for c in chapters),
@@ -526,11 +592,23 @@ def create_sample_demo_document(
             "cleaned_text": ch["text"],
             "extraction_confidence": 1.0,
             "ocr_applied": False,
+            "subject": ch.get("subject", doc_subject),
+            "topic": ch.get("topic"),
         }
         pages.append(p)
-        db.add(DocumentPage(document_id=doc.id, **p))
+        db.add(
+            DocumentPage(
+                document_id=doc.id,
+                page_number=p["page_number"],
+                chapter_title=p["chapter_title"],
+                raw_text=p["raw_text"],
+                cleaned_text=p["cleaned_text"],
+                extraction_confidence=1.0,
+                ocr_applied=False,
+            )
+        )
 
-    for ch_chunk in chunk_pages(pages):
+    for ch_chunk in chunk_pages(pages, subject=doc_subject):
         db.add(DocumentChunk(document_id=doc.id, **ch_chunk))
 
     db.commit()
@@ -567,11 +645,50 @@ def update_page_text_and_rechunk(
     ]
 
     db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc.id))
-    for ch in chunk_pages(page_dicts):
+    for ch in chunk_pages(page_dicts, subject=doc.subject):
         db.add(DocumentChunk(document_id=doc.id, **ch))
 
     doc.extraction_confidence = round(sum(p["extraction_confidence"] for p in page_dicts) / len(page_dicts), 3)
     doc.trust_status = "human_reviewed"
+    doc.processing_status = "indexed"
     db.commit()
     db.refresh(page)
     return page
+
+
+def reindex_document(db: Session, doc: Document) -> Document:
+    """Re-run text extraction / chunking for an existing uploaded document."""
+    all_pages = db.scalars(
+        select(DocumentPage).where(DocumentPage.document_id == doc.id).order_by(DocumentPage.page_number)
+    ).all()
+    if doc.storage_path and not doc.storage_path.startswith("builtin://") and Path(doc.storage_path).exists():
+        ext = f".{doc.file_type.lower()}"
+        pages, is_scanned, ocr_used, warning, avg_conf = _extract_pages_from_file(
+            Path(doc.storage_path), ext, "en"
+        )
+        db.execute(delete(DocumentPage).where(DocumentPage.document_id == doc.id))
+        for p in pages:
+            db.add(DocumentPage(document_id=doc.id, **p))
+        page_dicts = pages
+        doc.is_scanned = is_scanned
+        doc.ocr_used = ocr_used
+        doc.ocr_quality_warning = warning
+        doc.extraction_confidence = avg_conf
+    else:
+        page_dicts = [
+            {
+                "page_number": p.page_number,
+                "chapter_title": p.chapter_title,
+                "cleaned_text": p.cleaned_text,
+                "extraction_confidence": p.extraction_confidence,
+            }
+            for p in all_pages
+        ]
+
+    db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc.id))
+    for ch in chunk_pages(page_dicts, subject=doc.subject):
+        db.add(DocumentChunk(document_id=doc.id, **ch))
+    doc.processing_status = "indexed"
+    db.commit()
+    db.refresh(doc)
+    return doc

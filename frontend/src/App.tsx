@@ -4,6 +4,7 @@ import { Layout } from './components/Layout';
 import { AppProvider, useApp } from './context/AppContext';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { LandingPage } from './pages/LandingPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 
 // Lazy-loaded feature modules for low-end device performance
@@ -29,7 +30,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
       </div>
     );
   }
-  if (!user) return <Navigate to="/auth" replace />;
+  if (!user) return <Navigate to="/auth?mode=login" replace />;
   return <>{children}</>;
 };
 
@@ -43,6 +44,7 @@ export const AppRoutes: React.FC = () => {
       }
     >
       <Routes>
+        <Route path="/" element={<LandingPage />} />
         <Route path="/auth" element={<AuthPage />} />
         <Route
           path="/onboarding"
@@ -53,26 +55,25 @@ export const AppRoutes: React.FC = () => {
           }
         />
         <Route
-          path="/"
           element={
             <ProtectedRoute>
               <Layout />
             </ProtectedRoute>
           }
         >
-          <Route index element={<DashboardPage />} />
-          <Route path="my-learning" element={<MyLearningPage />} />
-          <Route path="tutor" element={<TutorPage />} />
-          <Route path="library" element={<LibraryPage />} />
-          <Route path="practice" element={<PracticePage />} />
-          <Route path="games" element={<GamesPage />} />
-          <Route path="intelligence" element={<IntelligencePage />} />
-          <Route path="revision" element={<RevisionPage />} />
-          <Route path="analytics" element={<AnalyticsPage />} />
-          <Route path="accessibility" element={<AccessibilityPage />} />
-          <Route path="offline" element={<OfflinePage />} />
-          <Route path="teacher" element={<TeacherPage />} />
-          <Route path="settings" element={<SettingsPage />} />
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/my-learning" element={<MyLearningPage />} />
+          <Route path="/tutor" element={<TutorPage />} />
+          <Route path="/library" element={<LibraryPage />} />
+          <Route path="/practice" element={<PracticePage />} />
+          <Route path="/games" element={<GamesPage />} />
+          <Route path="/intelligence" element={<IntelligencePage />} />
+          <Route path="/revision" element={<RevisionPage />} />
+          <Route path="/analytics" element={<AnalyticsPage />} />
+          <Route path="/accessibility" element={<AccessibilityPage />} />
+          <Route path="/offline" element={<OfflinePage />} />
+          <Route path="/teacher" element={<TeacherPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

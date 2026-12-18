@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useApp } from '../context/AppContext';
 import { apiRequest } from '../lib/api';
@@ -11,12 +12,16 @@ interface AnalyticsPayload {
     teach_backs_completed: number;
     games_completed: number;
     pending_study_tasks: number;
+    lessons_completed?: number;
+    misconceptions_resolved?: number;
+    active_misconceptions?: number;
     average_estimated_mastery: number;
     weak_areas: string[];
     strong_areas: string[];
   };
+  subject_progress?: Array<{ subject: string; avg_mastery_pct: number; topic_count: number }>;
   quiz_trend: Array<{ label: string; score_pct: number }>;
-  topic_mastery_chart: Array<{ topic: string; mastery_pct: number; accuracy_pct: number; shuhari: string }>;
+  topic_mastery_chart: Array<{ topic: string; subject?: string; mastery_pct: number; accuracy_pct: number; shuhari: string }>;
   methodology_note: string;
 }
 
@@ -33,10 +38,20 @@ export const AnalyticsPage: React.FC = () => {
   if (!data) {
     return (
       <div className="card-surface p-6 text-sm text-ink-secondary">
-        Analytics charts require online sync to read recorded performance history.
+        Executive Learning Report requires online sync to read persisted performance history.
       </div>
     );
   }
+
+  const exportJsonReport = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `learnease_executive_report_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const tooltipStyle = {
     backgroundColor: 'var(--color-card)',
@@ -47,12 +62,21 @@ export const AnalyticsPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">{t.nav.analytics}</h1>
-        <p className="text-sm text-ink-secondary">{data.methodology_note}</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">{t.nav.analytics} — Executive Learning Report</h1>
+          <p className="text-sm text-ink-secondary">{data.methodology_note}</p>
+        </div>
+        <button
+          type="button"
+          onClick={exportJsonReport}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-blue text-white text-xs sm:text-sm font-semibold shrink-0"
+        >
+          <Download className="w-4 h-4" /> Export Report (JSON)
+        </button>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <div className="card-interactive p-4">
           <div className="text-xs text-ink-secondary">Quizzes Completed</div>
           <div className="text-2xl font-extrabold mt-1">{data.summary.assessments_completed}</div>
@@ -62,8 +86,12 @@ export const AnalyticsPage: React.FC = () => {
           <div className="text-2xl font-extrabold mt-1">{data.summary.teach_backs_completed}</div>
         </div>
         <div className="card-interactive p-4">
-          <div className="text-xs text-ink-secondary">Games Finished</div>
-          <div className="text-2xl font-extrabold mt-1">{data.summary.games_completed}</div>
+          <div className="text-xs text-ink-secondary">Misconceptions Resolved</div>
+          <div className="text-2xl font-extrabold mt-1">{data.summary.misconceptions_resolved ?? 0}</div>
+        </div>
+        <div className="card-interactive p-4">
+          <div className="text-xs text-ink-secondary">Lessons Completed</div>
+          <div className="text-2xl font-extrabold mt-1">{data.summary.lessons_completed ?? 0}</div>
         </div>
         <div className="card-interactive p-4">
           <div className="text-xs text-ink-secondary">Documents Indexed</div>
@@ -71,9 +99,26 @@ export const AnalyticsPage: React.FC = () => {
         </div>
       </div>
 
+      {data.subject_progress && data.subject_progress.length > 0 && (
+        <section className="card-surface p-5 space-y-3">
+          <h2 className="font-bold text-base">Subject-Wise Progress Breakdown</h2>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {data.subject_progress.map((sp) => (
+              <div key={sp.subject} className="p-3.5 rounded-xl border border-[var(--color-border)] bg-surface-muted/50 space-y-1.5">
+                <div className="flex justify-between text-xs font-bold">
+                  <span>{sp.subject}</span>
+                  <span className="text-brand-teal">{sp.avg_mastery_pct}%</span>
+                </div>
+                <div className="text-[11px] text-ink-secondary">{sp.topic_count} tracked topic(s)</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {data.is_empty ? (
         <div className="card-surface p-8 text-center text-sm text-ink-secondary">
-          No recorded activities yet — charts populate strictly from real quiz scores, Teach-Back sessions, and game completions.
+          No recorded activities yet — charts and executive summaries populate strictly from persisted quiz scores, Teach-Back sessions, misconceptions, and game completions.
         </div>
       ) : (
         <div className="grid lg:grid-cols-2 gap-6">

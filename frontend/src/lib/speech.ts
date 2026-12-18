@@ -22,9 +22,18 @@ const LOCALE_MAP: Record<string, string> = {
 export function speakText(text: string, lang: string, onEnd?: () => void): boolean {
   const { ttsSupported } = getSpeechCapabilities();
   if (!ttsSupported || !text.trim()) return false;
+  const targetLocale = LOCALE_MAP[lang] || 'en-IN';
+  const voices = window.speechSynthesis.getVoices?.() || [];
+  if (voices.length > 0 && lang !== 'en') {
+    const hasLangVoice = voices.some((v) => v.lang.toLowerCase().startsWith(lang.toLowerCase()));
+    if (!hasLangVoice) {
+      // Do not silently substitute an English voice when Telugu/Hindi voice is missing
+      return false;
+    }
+  }
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = LOCALE_MAP[lang] || 'en-IN';
+  utter.lang = targetLocale;
   utter.rate = 0.95;
   if (onEnd) utter.onend = onEnd;
   window.speechSynthesis.speak(utter);

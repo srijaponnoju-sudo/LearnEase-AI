@@ -21,6 +21,7 @@ from app.services.document_service import (
     create_sample_demo_document,
     get_ocr_capabilities,
     ingest_uploaded_document,
+    reindex_document,
     update_page_text_and_rechunk,
 )
 from app.services.tutor_service import transform_document_content
@@ -34,6 +35,11 @@ def _doc_to_out(doc: Document) -> DocumentOut:
         id=doc.id,
         title=doc.title,
         subject=doc.subject,
+        education_level_id=doc.education_level_id,
+        board_id=doc.board_id,
+        stream_id=doc.stream_id,
+        source_type=doc.source_type,
+        processing_status=doc.processing_status,
         filename=doc.filename,
         file_type=doc.file_type,
         file_size_bytes=doc.file_size_bytes,
@@ -57,10 +63,11 @@ def ocr_capabilities(current_user: User = Depends(get_current_user)) -> dict:
 @router.post("/documents/demo-seed", response_model=DocumentOut)
 def seed_demo_document(
     stage_id: Optional[str] = None,
+    subject: Optional[str] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> DocumentOut:
-    doc = create_sample_demo_document(db, current_user.id, stage_id=stage_id)
+    doc = create_sample_demo_document(db, current_user.id, stage_id=stage_id, subject_filter=subject)
     return _doc_to_out(doc)
 
 
@@ -85,13 +92,34 @@ async def upload_document(
 
 
 @router.get("/documents", response_model=List[DocumentOut])
-def list_documents(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> List[DocumentOut]:
-    docs = db.scalars(
-        select(Document)
-        .where(Document.owner_id == current_user.id, Document.is_deleted.is_(False))
-        .order_by(Document.created_at.desc())
-    ).all()
+def list_documents(
+    search: str = "",
+    subject: str = "",
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> List[DocumentOut]:
+    stmt = select(Document).where(Document.owner_id == current_user.id, Document.is_deleted.is_(False))
+    if search.strip():
+        stmt = stmt.where(Document.title.ilike(f"%{search.strip()}%"))
+    if subject.strip():
+        stmt = stmt.where(Document.subject.ilike(f"%{subject.strip()}%"))
+    docs = db.scalars(stmt.order_by(Document.created_at.desc())).all()
     return [_doc_to_out(d) for d in docs]
+
+
+@router.post("/documents/{doc_id}/retry", response_model=DocumentOut)
+def retry_document_processing(
+    doc_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> DocumentOut:
+    doc = db.scalar(
+        select(Document).where(
+            Document.id == doc_id, Document.owner_id == current_user.id, Document.is_deleted.is_(False)
+        )
+    )
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    updated = reindex_document(db, doc)
+    return _doc_to_out(updated)
 
 
 @router.get("/documents/{doc_id}/pages", response_model=List[DocumentPageOut])

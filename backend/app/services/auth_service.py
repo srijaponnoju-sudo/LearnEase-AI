@@ -1,5 +1,6 @@
 """Authentication, user profile, onboarding, and GDPR-style personal data deletion."""
 
+import json
 from datetime import datetime, timezone
 from typing import Tuple
 
@@ -89,8 +90,17 @@ def save_onboarding(
         profile = LearnerProfile(user_id=user.id)
         db.add(profile)
 
+    if payload.preferred_name and payload.preferred_name.strip():
+        profile.preferred_name = payload.preferred_name.strip()
+        user.full_name = payload.preferred_name.strip()
     profile.preferred_language = payload.preferred_language
+    profile.additional_languages_json = json.dumps(payload.additional_languages or ["en"])
+    profile.education_level_id = payload.education_level_id
     profile.education_level = payload.education_level
+    profile.board_id = payload.board_id
+    profile.class_or_year = payload.class_or_year
+    profile.stream_id = payload.stream_id
+    profile.selected_subjects_json = json.dumps(payload.selected_subjects or [])
     profile.subject_goal = payload.subject_goal
     profile.reading_complexity = payload.reading_complexity
     profile.daily_study_minutes = payload.daily_study_minutes

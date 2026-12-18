@@ -116,11 +116,13 @@ def retrieve_relevant_chunks(
     owner_id: int,
     query: str,
     document_id: Optional[int] = None,
+    subject: Optional[str] = None,
     chapter: Optional[str] = None,
     top_k: int = 5,
 ) -> Tuple[List[RetrievalHit], bool]:
     """
     Execute hybrid cross-lingual retrieval (FAISS dense + BM25 + RRF reranking).
+    Respects user ownership, document_id, subject isolation, and chapter filtering.
     Returns (hits, sufficient_evidence).
     """
     stmt = (
@@ -130,6 +132,10 @@ def retrieve_relevant_chunks(
     )
     if document_id is not None:
         stmt = stmt.where(Document.id == document_id)
+    if subject and document_id is None:
+        stmt = stmt.where(
+            (DocumentChunk.subject.ilike(f"%{subject}%")) | (Document.subject.ilike(f"%{subject}%"))
+        )
     if chapter:
         stmt = stmt.where(DocumentChunk.chapter.ilike(f"%{chapter}%"))
 

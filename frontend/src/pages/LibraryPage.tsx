@@ -1,14 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Bot,
   Edit3,
   FileText,
   Flag,
   Layers,
+  RefreshCw,
+  Search,
   Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
+import { triggerContextualTutor } from '../components/FloatingTutorAgent';
+import { ResourceVisualizer } from '../components/ResourceVisualizer';
 import { useApp } from '../context/AppContext';
 import { apiRequest, ApiError } from '../lib/api';
 
@@ -16,6 +21,8 @@ interface DocItem {
   id: number;
   title: string;
   subject: string;
+  source_type?: string;
+  processing_status?: string;
   filename: string;
   file_type: string;
   language_detected: string;
@@ -77,14 +84,16 @@ export const LibraryPage: React.FC = () => {
 
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadTitle, setUploadTitle] = useState('');
-  const [uploadSubject, setUploadSubject] = useState('Science');
+  const [uploadSubject, setUploadSubject] = useState('Mathematics');
+  const [searchTerm, setSearchTerm] = useState('');
   const [uploading, setUploading] = useState(false);
   const [transforming, setTransforming] = useState(false);
 
-  const loadAll = async () => {
+  const loadAll = async (q = searchTerm) => {
     try {
+      const searchQs = q.trim() ? `?search=${encodeURIComponent(q.trim())}` : '';
       const [dList, rList, caps] = await Promise.all([
-        apiRequest<DocItem[]>('/documents'),
+        apiRequest<DocItem[]>(`/documents${searchQs}`),
         apiRequest<ResourceItem[]>('/library/resources'),
         apiRequest<{
           tesseract_available: boolean;
@@ -286,9 +295,25 @@ export const LibraryPage: React.FC = () => {
       <div className="grid lg:grid-cols-2 gap-6">
         {/* Document List */}
         <section className="card-surface p-5 space-y-3">
-          <h2 className="font-bold text-base">Your Documents ({docs.length})</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-bold text-base">Your Documents ({docs.length})</h2>
+            <div className="relative w-52">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-ink-secondary" />
+              <input
+                aria-label="Search uploaded materials"
+                value={searchTerm}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSearchTerm(val);
+                  void loadAll(val);
+                }}
+                placeholder="Search materials..."
+                className="w-full pl-8 pr-2.5 py-1.5 rounded-xl border text-xs"
+              />
+            </div>
+          </div>
           {docs.length === 0 ? (
-            <p className="text-sm text-ink-secondary">No documents yet. Upload one or load the Sample Demo Textbook.</p>
+            <p className="text-sm text-ink-secondary">No documents yet. Upload one or choose a Curriculum Sample Guide above.</p>
           ) : (
             docs.map((d) => (
               <div
@@ -304,25 +329,57 @@ export const LibraryPage: React.FC = () => {
                       <span>{d.title}</span>
                       {d.is_sample_demo && (
                         <span className="text-[10px] px-2 py-0.5 rounded-full tint-amber font-bold">
-                          SAMPLE DEMO
+                          CURATED SAMPLE
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-ink-secondary mt-1">
-                      {d.subject} · {d.page_count} page(s) · Conf: {Math.round(d.extraction_confidence * 100)}% ·{' '}
-                      <span className="font-medium">{d.trust_status}</span>
+                    <div className="text-xs text-ink-secondary mt-1 flex flex-wrap gap-1.5 items-center">
+                      <span>{d.subject}</span>
+                      <span>·</span>
+                      <span>{d.page_count} page(s)</span>
+                      <span>·</span>
+                      <span>Conf: {Math.round(d.extraction_confidence * 100)}%</span>
+                      <span className="px-2 py-0.5 rounded-full bg-surface-muted font-semibold text-[10px] uppercase">
+                        {d.processing_status || 'indexed'}
+                      </span>
                     </div>
                     {d.ocr_quality_warning && (
                       <div className="text-xs text-status-warning mt-1">{d.ocr_quality_warning}</div>
                     )}
                   </div>
-                  <div className="flex gap-1.5">
+                  <div className="flex flex-wrap gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        triggerContextualTutor({
+                          prompt: `Summarize the key concepts of "${d.title}" (${d.subject}) in simple terms.`,
+                          subject: d.subject,
+                          documentId: d.id,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-blue text-white text-xs font-semibold"
+                    >
+                      <Bot className="w-3.5 h-3.5" /> Ask AI
+                    </button>
                     <button
                       type="button"
                       onClick={() => void inspectDoc(d)}
                       className="px-2.5 py-1.5 rounded-lg bg-surface-muted text-xs font-semibold"
                     >
-                      Inspect & Transform
+                      Inspect
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiRequest(`/documents/${d.id}/retry`, { method: 'POST' });
+                        notify(`Re-indexed ${d.title}.`, 'success');
+                        void loadAll();
+                      }}
+                      title="Re-index document"
+                      aria-label={`Re-index ${d.title}`}
+                      className="p-1.5 rounded-lg hover:bg-surface-muted text-ink-secondary"
+                    >
+                      <RefreshCw className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
@@ -443,9 +500,11 @@ export const LibraryPage: React.FC = () => {
                     <Flag className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <pre className="text-xs bg-surface-muted p-3 rounded-lg overflow-x-auto whitespace-pre-wrap">
-                  {JSON.stringify(r.content, null, 2)}
-                </pre>
+                <ResourceVisualizer
+                  resourceType={r.resource_type}
+                  content={r.content}
+                  title={r.title}
+                />
               </article>
             ))}
           </div>
