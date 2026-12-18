@@ -1,0 +1,399 @@
+"""Adaptive learning, assessments, mastery, knowledge graph, revision, Kaizen/Hansei/Kanban, Teach-Back, and Mistake Detective routes."""
+
+from datetime import datetime, timezone
+from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.deps import get_current_user
+from app.db.session import get_db
+from app.models.models import (
+    LearningReflection,
+    MisconceptionRecord,
+    StudyPlanTask,
+    TeachBackAttempt,
+    TopicMastery,
+    User,
+)
+from app.schemas.learning import (
+    AssessmentQuestionOut,
+    AssessmentSubmitRequest,
+    AssessmentSubmitResponse,
+    DescriptiveEvalRequest,
+    DescriptiveEvalResponse,
+    HanseiRequest,
+    KanbanUpdateRequest,
+    StudyPlanRequest,
+    TeachBackRequest,
+    TeachBackResponse,
+)
+from app.services.adaptive_service import (
+    MASTERY_WEIGHTS,
+    classify_hansei_reflection,
+    generate_learning_recommendations,
+    generate_smart_study_plan,
+    get_kaizen_daily_summary,
+    get_or_create_topic_mastery,
+    reschedule_missed_tasks,
+)
+from app.services.evaluation_service import (
+    evaluate_assessment_submission,
+    evaluate_descriptive_answer,
+    evaluate_teach_back,
+)
+from app.services.knowledge_graph import export_graph_with_mastery
+from app.services.sample_content import DIAGNOSTIC_BANK
+
+
+router = APIRouter(tags=["adaptive-learning"])
+
+
+@router.get("/assessments/diagnostic", response_model=List[AssessmentQuestionOut])
+def get_diagnostic_questions(current_user: User = Depends(get_current_user)) -> List[AssessmentQuestionOut]:
+    return [
+        AssessmentQuestionOut(
+            question_id=q["question_id"],
+            topic=q["topic"],
+            subject=q["subject"],
+            difficulty=q["difficulty"],
+            question_type=q["question_type"],
+            question_text=q["question_text"],
+            options=q["options"],
+            hint=q["hint"],
+            source_page=q["source_page"],
+        )
+        for q in DIAGNOSTIC_BANK
+    ]
+
+
+@router.get("/assessments/practice-bank")
+def get_practice_questions(
+    topic: str = "", difficulty: int = 1, current_user: User = Depends(get_current_user)
+) -> list:
+    items = [
+        {
+            "question_id": q["question_id"],
+            "topic": q["topic"],
+            "subject": q["subject"],
+            "difficulty": q["difficulty"],
+            "question_type": q["question_type"],
+            "question_text": q["question_text"],
+            "options": q["options"],
+            "expected_answer": q["expected_answer"],
+            "hint": q["hint"],
+            "source_page": q["source_page"],
+        }
+        for q in DIAGNOSTIC_BANK
+        if (not topic or topic.lower() in q["topic"].lower())
+    ]
+    return items or [
+        {
+            "question_id": q["question_id"],
+            "topic": q["topic"],
+            "subject": q["subject"],
+            "difficulty": q["difficulty"],
+            "question_type": q["question_type"],
+            "question_text": q["question_text"],
+            "options": q["options"],
+            "expected_answer": q["expected_answer"],
+            "hint": q["hint"],
+            "source_page": q["source_page"],
+        }
+        for q in DIAGNOSTIC_BANK
+    ]
+
+
+@router.post("/assessments/submit", response_model=AssessmentSubmitResponse)
+def submit_assessment(
+    payload: AssessmentSubmitRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AssessmentSubmitResponse:
+    return evaluate_assessment_submission(db, user_id=current_user.id, payload=payload)
+
+
+@router.post("/learning/teach-back", response_model=TeachBackResponse)
+async def submit_teach_back(
+    payload: TeachBackRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> TeachBackResponse:
+    return await evaluate_teach_back(db, user_id=current_user.id, payload=payload)
+
+
+@router.get("/learning/teach-back/history")
+def list_teach_back_history(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list:
+    rows = db.scalars(
+        select(TeachBackAttempt)
+        .where(TeachBackAttempt.user_id == current_user.id)
+        .order_by(TeachBackAttempt.created_at.desc())
+        .limit(15)
+    ).all()
+    return [
+        {
+            "id": r.id,
+            "topic": r.topic,
+            "language": r.language,
+            "overall_score": r.overall_score,
+            "feedback": r.feedback,
+            "follow_up_question": r.follow_up_question,
+            "ai_mode": r.ai_mode,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.post("/assessments/evaluate-descriptive", response_model=DescriptiveEvalResponse)
+async def evaluate_descriptive(
+    payload: DescriptiveEvalRequest,
+    current_user: User = Depends(get_current_user),
+) -> DescriptiveEvalResponse:
+    return await evaluate_descriptive_answer(payload)
+
+
+@router.get("/mastery")
+def get_mastery_overview(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    rows = db.scalars(
+        select(TopicMastery).where(TopicMastery.user_id == current_user.id).order_by(TopicMastery.estimated_mastery)
+    ).all()
+    return {
+        "formula_explanation": (
+            "Estimated mastery combines Accuracy (35%), Teach-Back Explanation (25%), "
+            "Retention (20%), Application (10%), and Consistency (10%), damped for low attempt counts. "
+            "This is an adaptive learning estimate, not a standardized intelligence test."
+        ),
+        "weights": MASTERY_WEIGHTS,
+        "topics": [
+            {
+                "id": t.id,
+                "subject": t.subject,
+                "topic": t.topic,
+                "attempt_count": t.attempt_count,
+                "correct_count": t.correct_count,
+                "incorrect_count": t.incorrect_count,
+                "difficulty_level": t.difficulty_level,
+                "accuracy_score": t.accuracy_score,
+                "explanation_score": t.explanation_score,
+                "retention_score": t.retention_score,
+                "application_score": t.application_score,
+                "consistency_score": t.consistency_score,
+                "estimated_mastery": t.estimated_mastery,
+                "shuhari_stage": t.shuhari_stage,
+                "kanban_status": t.kanban_status,
+                "next_revision_at": t.next_revision_at.isoformat() if t.next_revision_at else None,
+            }
+            for t in rows
+        ],
+    }
+
+
+@router.get("/learning/knowledge-graph")
+def get_knowledge_graph(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    rows = db.scalars(select(TopicMastery).where(TopicMastery.user_id == current_user.id)).all()
+    mastery_map = {t.topic: t.estimated_mastery for t in rows}
+    return export_graph_with_mastery(mastery_map)
+
+
+@router.get("/learning/misconceptions")
+def list_misconceptions(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list:
+    rows = db.scalars(
+        select(MisconceptionRecord)
+        .where(MisconceptionRecord.user_id == current_user.id)
+        .order_by(MisconceptionRecord.last_observed_at.desc())
+    ).all()
+    return [
+        {
+            "id": m.id,
+            "subject": m.subject,
+            "topic": m.topic,
+            "category": m.category,
+            "example_incorrect_response": m.example_incorrect_response,
+            "correct_explanation": m.correct_explanation,
+            "recommended_intervention": m.recommended_intervention,
+            "evidence_summary": m.evidence_summary,
+            "status": m.status,
+            "teacher_note": m.teacher_note,
+            "last_observed_at": m.last_observed_at.isoformat(),
+        }
+        for m in rows
+    ]
+
+
+@router.patch("/learning/misconceptions/{misconception_id}/resolve")
+def resolve_misconception(
+    misconception_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    mc = db.scalar(
+        select(MisconceptionRecord).where(
+            MisconceptionRecord.id == misconception_id,
+            MisconceptionRecord.user_id == current_user.id,
+        )
+    )
+    if mc is None:
+        raise HTTPException(status_code=404, detail="Misconception record not found.")
+    mc.status = "resolved"
+    db.commit()
+    return {"status": "resolved", "id": misconception_id}
+
+
+@router.get("/recommendations")
+def get_recommendations(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+    return {
+        "recommendations": generate_learning_recommendations(db, current_user.id),
+        "kaizen": get_kaizen_daily_summary(db, current_user.id),
+    }
+
+
+@router.get("/revision/due")
+def get_due_revisions(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list:
+    now = datetime.now(timezone.utc)
+    rows = db.scalars(select(TopicMastery).where(TopicMastery.user_id == current_user.id)).all()
+    due = []
+    for t in rows:
+        nr = t.next_revision_at
+        if nr is None:
+            continue
+        if nr.tzinfo is None:
+            nr = nr.replace(tzinfo=timezone.utc)
+        due.append(
+            {
+                "topic": t.topic,
+                "subject": t.subject,
+                "estimated_mastery": t.estimated_mastery,
+                "next_revision_at": nr.isoformat(),
+                "is_due_now": nr <= now,
+            }
+        )
+    return sorted(due, key=lambda x: x["next_revision_at"])
+
+
+@router.get("/learning/study-plan")
+def get_study_plan(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list:
+    tasks = db.scalars(
+        select(StudyPlanTask)
+        .where(StudyPlanTask.user_id == current_user.id)
+        .order_by(StudyPlanTask.scheduled_date, StudyPlanTask.priority)
+    ).all()
+    return [
+        {
+            "id": t.id,
+            "subject": t.subject,
+            "topic": t.topic,
+            "task_type": t.task_type,
+            "scheduled_date": t.scheduled_date,
+            "estimated_minutes": t.estimated_minutes,
+            "status": t.status,
+            "reason": t.reason,
+        }
+        for t in tasks
+    ]
+
+
+@router.post("/learning/study-plan/generate")
+def create_study_plan(
+    payload: StudyPlanRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list:
+    tasks = generate_smart_study_plan(
+        db,
+        user_id=current_user.id,
+        subject=payload.subject,
+        exam_date=payload.exam_date,
+        daily_minutes=payload.daily_minutes,
+    )
+    return [
+        {
+            "id": t.id,
+            "subject": t.subject,
+            "topic": t.topic,
+            "task_type": t.task_type,
+            "scheduled_date": t.scheduled_date,
+            "estimated_minutes": t.estimated_minutes,
+            "status": t.status,
+            "reason": t.reason,
+        }
+        for t in tasks
+    ]
+
+
+@router.post("/learning/study-plan/reschedule")
+def reschedule_study_plan(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list:
+    tasks = reschedule_missed_tasks(db, current_user.id)
+    return [
+        {
+            "id": t.id,
+            "topic": t.topic,
+            "scheduled_date": t.scheduled_date,
+            "status": t.status,
+            "reason": t.reason,
+        }
+        for t in tasks
+    ]
+
+
+@router.patch("/learning/study-plan/{task_id}/complete")
+def complete_plan_task(
+    task_id: int, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    task = db.scalar(
+        select(StudyPlanTask).where(StudyPlanTask.id == task_id, StudyPlanTask.user_id == current_user.id)
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="Study plan task not found.")
+    task.status = "completed"
+    db.commit()
+    return {"id": task.id, "status": task.status}
+
+
+@router.post("/learning/hansei")
+def submit_hansei_reflection(
+    payload: HanseiRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    classification = classify_hansei_reflection(
+        understood_text=payload.understood_text,
+        confused_text=payload.confused_text,
+        difficulty_text=payload.difficulty_text,
+        self_explain_text=payload.self_explain_text,
+    )
+    rec = LearningReflection(
+        user_id=current_user.id,
+        topic=payload.topic,
+        understood_text=payload.understood_text,
+        confused_text=payload.confused_text,
+        difficulty_text=payload.difficulty_text,
+        next_action_text=payload.next_action_text,
+        self_explain_text=payload.self_explain_text,
+        classification=classification,
+    )
+    db.add(rec)
+    if classification in ("confused", "needs_revision"):
+        tm = get_or_create_topic_mastery(db, user_id=current_user.id, subject="Core STEM", topic=payload.topic)
+        tm.kanban_status = "needs_revision"
+    db.commit()
+    db.refresh(rec)
+    return {
+        "id": rec.id,
+        "topic": rec.topic,
+        "classification": rec.classification,
+        "message": f"Reflection recorded as '{classification}' and synced to your adaptive plan.",
+    }
+
+
+@router.patch("/learning/kanban")
+def move_kanban_card(
+    payload: KanbanUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    tm = get_or_create_topic_mastery(db, user_id=current_user.id, subject=payload.subject, topic=payload.topic)
+    tm.kanban_status = payload.kanban_status
+    db.commit()
+    return {"topic": tm.topic, "kanban_status": tm.kanban_status}

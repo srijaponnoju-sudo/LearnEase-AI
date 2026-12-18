@@ -1,0 +1,476 @@
+"""Evaluation engines: AI Mistake Detective, Misconception Mapper, Teach-Back AI, and Descriptive Answer Evaluator."""
+
+import json
+import re
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.models import (
+    AssessmentAttempt,
+    MisconceptionRecord,
+    QuestionAttempt,
+    TeachBackAttempt,
+)
+from app.schemas.learning import (
+    AssessmentSubmitRequest,
+    AssessmentSubmitResponse,
+    DescriptiveEvalRequest,
+    DescriptiveEvalResponse,
+    MistakeAnalysisOut,
+    TeachBackRequest,
+    TeachBackResponse,
+)
+from app.services.adaptive_service import update_mastery_from_assessment
+from app.services.ai_provider import ai_manager
+from app.services.cross_lingual import expand_cross_lingual_query
+from app.services.sample_content import TEACH_BACK_RUBRIC_TOPICS
+
+
+MISCONCEPTION_RULES: Dict[str, Dict[str, Any]] = {
+    "Stacks and Queues": {
+        "category": "definition_confusion",
+        "correct_explanation": "A Stack removes the newest item (LIFO: Last In, First Out via push/pop), whereas a Queue removes the oldest item (FIFO: First In, First Out via enqueue/dequeue).",
+        "comparison_points": [
+            "Stack: LIFO — Top only (like stacked plates or Undo button).",
+            "Queue: FIFO — Rear insert, Front remove (like a bus ticket line).",
+        ],
+        "recommended_intervention": "Compare LIFO vs FIFO diagrams and solve 3 trace questions on push/pop vs enqueue/dequeue.",
+    },
+    "Ohm's Law": {
+        "category": "formula_inversion",
+        "correct_explanation": "Ohm's Law states V = I * R. Therefore I = V / R (not V * R) and R = V / I.",
+        "comparison_points": [
+            "Higher voltage (V) pushes more current (I) when R is fixed.",
+            "Higher resistance (R) reduces current (I) when V is fixed.",
+        ],
+        "recommended_intervention": "Practice rearranging the V-I-R triangle with 3 numeric exercises.",
+    },
+    "Percentages": {
+        "category": "base_value_error",
+        "correct_explanation": "Discount and percentage change apply to the CURRENT base price: Discount = (Rate / 100) * Marked Price.",
+        "comparison_points": [
+            "Discount amount is subtracted from marked price to get selling price.",
+            "Successive +20% then -20% changes apply to different bases (100 -> 120 -> 96).",
+        ],
+        "recommended_intervention": "Work through 3 local market discount examples step-by-step.",
+    },
+    "Recursion": {
+        "category": "missing_base_case",
+        "correct_explanation": "Every recursive function must have a reachable base case; otherwise calls stack endlessly until stack overflow.",
+        "comparison_points": [
+            "Base case: stops recursion immediately.",
+            "Recursive step: shrinks problem toward base case.",
+        ],
+        "recommended_intervention": "Trace factorial(3) call stack frames on paper before coding.",
+    },
+    "Photosynthesis": {
+        "category": "input_output_confusion",
+        "correct_explanation": "Plants take in CO2 and water using chlorophyll + sunlight to produce glucose and release oxygen.",
+        "comparison_points": [
+            "Inputs: Carbon dioxide (CO2) + Water (H2O) + Light.",
+            "Outputs: Glucose (C6H12O6) + Oxygen (O2).",
+        ],
+        "recommended_intervention": "Review the balanced equation and do a 1-minute Teach-Back summary.",
+    },
+}
+
+
+def _classify_mistake(topic: str, question_text: str, student_answer: str, expected_answer: str) -> MistakeAnalysisOut:
+    rule = MISCONCEPTION_RULES.get(topic)
+    if rule:
+        return MistakeAnalysisOut(
+            topic=topic,
+            category=rule["category"],
+            evidence=f"For '{question_text[:90]}', learner answered '{student_answer}' instead of '{expected_answer}'.",
+            correct_explanation=rule["correct_explanation"],
+            comparison_points=rule["comparison_points"],
+            recommended_intervention=rule["recommended_intervention"],
+        )
+
+    return MistakeAnalysisOut(
+        topic=topic,
+        category="conceptual_gap",
+        evidence=f"For '{question_text[:90]}', learner answered '{student_answer}' instead of '{expected_answer}'.",
+        correct_explanation=f"The verified concept states: {expected_answer}.",
+        comparison_points=[
+            f"Selected answer: {student_answer}",
+            f"Verified concept: {expected_answer}",
+        ],
+        recommended_intervention=f"Revisit the source section for {topic} and retry 2 foundational questions.",
+    )
+
+
+def evaluate_assessment_submission(
+    db: Session,
+    *,
+    user_id: int,
+    payload: AssessmentSubmitRequest,
+) -> AssessmentSubmitResponse:
+    """Grade quiz/diagnostic submission, detect misconceptions, update mastery & XP idempotently."""
+    if payload.client_event_id:
+        existing_attempt = db.scalar(
+            select(AssessmentAttempt).where(
+                AssessmentAttempt.user_id == user_id,
+                AssessmentAttempt.client_event_id == payload.client_event_id,
+            )
+        )
+        if existing_attempt is not None:
+            pct = round((existing_attempt.score / max(1.0, existing_attempt.max_score)) * 100.0, 1)
+            return AssessmentSubmitResponse(
+                attempt_id=existing_attempt.id,
+                score=existing_attempt.score,
+                max_score=existing_attempt.max_score,
+                percentage=pct,
+                mastery_estimate=0.0,
+                difficulty_next=existing_attempt.difficulty,
+                shuhari_stage="shu",
+                xp_awarded=0,
+                question_feedback=[],
+                mistakes_detected=[],
+            )
+
+    correct_count = 0
+    incorrect_count = 0
+    total_score = 0.0
+    max_score = float(len(payload.answers))
+
+    attempt = AssessmentAttempt(
+        user_id=user_id,
+        assessment_type=payload.assessment_type,
+        subject=payload.subject,
+        topic=payload.topic,
+        difficulty=payload.difficulty,
+        score=0.0,
+        max_score=max_score,
+        client_event_id=payload.client_event_id,
+    )
+    db.add(attempt)
+    db.flush()
+
+    q_feedback: List[Dict[str, Any]] = []
+    mistakes: List[MistakeAnalysisOut] = []
+
+    for item in payload.answers:
+        is_correct = item.student_answer.strip().lower() == item.expected_answer.strip().lower()
+        partial = 1.0 if is_correct else 0.0
+        err_cat: Optional[str] = None
+
+        if is_correct:
+            correct_count += 1
+            total_score += 1.0
+            fb_text = f"Correct! Verified answer: {item.expected_answer}."
+        else:
+            incorrect_count += 1
+            analysis = _classify_mistake(item.topic, item.question_text, item.student_answer, item.expected_answer)
+            err_cat = analysis.category
+            fb_text = f"{analysis.correct_explanation} ({analysis.recommended_intervention})"
+            mistakes.append(analysis)
+
+            # Upsert structured MisconceptionRecord
+            existing_mc = db.scalar(
+                select(MisconceptionRecord).where(
+                    MisconceptionRecord.user_id == user_id,
+                    MisconceptionRecord.topic == item.topic,
+                    MisconceptionRecord.category == analysis.category,
+                )
+            )
+            if existing_mc is None:
+                db.add(
+                    MisconceptionRecord(
+                        user_id=user_id,
+                        subject=payload.subject,
+                        topic=item.topic,
+                        category=analysis.category,
+                        example_incorrect_response=item.student_answer,
+                        correct_explanation=analysis.correct_explanation,
+                        recommended_intervention=analysis.recommended_intervention,
+                        evidence_summary=analysis.evidence,
+                        status="active",
+                    )
+                )
+            else:
+                existing_mc.example_incorrect_response = item.student_answer
+                existing_mc.evidence_summary = analysis.evidence
+                existing_mc.status = "active"
+                existing_mc.last_observed_at = datetime.now(timezone.utc)
+
+        db.add(
+            QuestionAttempt(
+                attempt_id=attempt.id,
+                user_id=user_id,
+                topic=item.topic,
+                question_text=item.question_text,
+                student_answer=item.student_answer,
+                expected_answer=item.expected_answer,
+                is_correct=is_correct,
+                partial_credit=partial,
+                error_category=err_cat,
+                feedback_text=fb_text,
+                source_page=item.source_page,
+            )
+        )
+        q_feedback.append(
+            {
+                "question_id": item.question_id,
+                "topic": item.topic,
+                "is_correct": is_correct,
+                "expected_answer": item.expected_answer,
+                "feedback": fb_text,
+                "error_category": err_cat,
+                "source_page": item.source_page,
+            }
+        )
+
+    attempt.score = total_score
+    score_ratio = total_score / max(1.0, max_score)
+
+    # Update mastery per topic represented
+    topics_seen = {}
+    for item in payload.answers:
+        t_entry = topics_seen.setdefault(item.topic, {"c": 0, "i": 0})
+        if item.student_answer.strip().lower() == item.expected_answer.strip().lower():
+            t_entry["c"] += 1
+        else:
+            t_entry["i"] += 1
+
+    last_tm = None
+    for t_name, counts in topics_seen.items():
+        t_ratio = counts["c"] / max(1, counts["c"] + counts["i"])
+        last_tm = update_mastery_from_assessment(
+            db,
+            user_id=user_id,
+            subject=payload.subject,
+            topic=t_name,
+            correct_delta=counts["c"],
+            incorrect_delta=counts["i"],
+            score_ratio=t_ratio,
+            difficulty_used=payload.difficulty,
+        )
+
+    from app.services.engagement_service import award_xp_and_badges
+
+    xp_earned = max(10, correct_count * 15 + 5)
+    award_xp_and_badges(
+        db,
+        user_id=user_id,
+        xp=xp_earned,
+        coins=max(2, correct_count * 3),
+        reason=f"Completed {payload.assessment_type} on {payload.topic}",
+        source_type="assessment",
+        badge_trigger="first_quiz",
+        mission_code="solve_questions",
+        mission_increment=len(payload.answers),
+    )
+
+    db.commit()
+    return AssessmentSubmitResponse(
+        attempt_id=attempt.id,
+        score=total_score,
+        max_score=max_score,
+        percentage=round(score_ratio * 100.0, 1),
+        mastery_estimate=last_tm.estimated_mastery if last_tm else 0.0,
+        difficulty_next=last_tm.difficulty_level if last_tm else payload.difficulty,
+        shuhari_stage=(last_tm.shuhari_stage if last_tm else "shu"),  # type: ignore[arg-type]
+        xp_awarded=xp_earned,
+        question_feedback=q_feedback,
+        mistakes_detected=mistakes,
+    )
+
+
+async def evaluate_teach_back(
+    db: Session,
+    *,
+    user_id: int,
+    payload: TeachBackRequest,
+) -> TeachBackResponse:
+    """
+    Evaluate learner's own-words explanation (supports Telugu, Hindi, English, mixed).
+    Never rewards verbose fluency alone — requires conceptual keyword/cross-lingual coverage.
+    """
+    rubric_info = TEACH_BACK_RUBRIC_TOPICS.get(
+        payload.topic,
+        {
+            "key_concepts": [w.lower() for w in payload.topic.split() if len(w) > 3],
+            "telugu_keywords": [],
+            "hindi_keywords": [],
+            "misconception_phrases": [],
+            "model_points": [f"Core definition and real-world example of {payload.topic}."],
+        },
+    )
+
+    _, expanded_tokens = expand_cross_lingual_query(payload.learner_explanation)
+    expanded_joined = " ".join(expanded_tokens) + " " + payload.learner_explanation.lower()
+
+    expected_concepts: List[str] = rubric_info["key_concepts"]
+    matched = []
+    missing = []
+    for concept in expected_concepts:
+        if concept in expanded_joined:
+            matched.append(concept)
+        else:
+            missing.append(concept)
+
+    # Also check native-script keywords directly
+    native_hits = sum(
+        1
+        for kw in (rubric_info.get("telugu_keywords", []) + rubric_info.get("hindi_keywords", []))
+        if kw.lower() in payload.learner_explanation.lower()
+    )
+    concept_coverage = min(
+        1.0,
+        (len(matched) + 0.5 * native_hits) / max(1, len(expected_concepts)),
+    )
+
+    found_misconceptions = [
+        phrase
+        for phrase in rubric_info.get("misconception_phrases", [])
+        if phrase in payload.learner_explanation.lower()
+    ]
+
+    word_count = len(payload.learner_explanation.split())
+    # Clarity is capped by conceptual coverage so fluent nonsense cannot score high
+    raw_clarity = min(1.0, word_count / 25.0)
+    clarity_score = round(min(raw_clarity, max(0.25, concept_coverage + 0.2)), 2)
+    conceptual_correctness = round(max(0.0, concept_coverage - 0.25 * len(found_misconceptions)), 2)
+    independence_score = round(min(1.0, 0.7 * conceptual_correctness + 0.3 * clarity_score), 2)
+
+    rubric_scores = {
+        "conceptual_correctness": conceptual_correctness,
+        "important_concepts_included": round(concept_coverage, 2),
+        "missing_information_penalty": round(1.0 - concept_coverage, 2),
+        "misconceptions_detected": float(len(found_misconceptions)),
+        "clarity": clarity_score,
+        "independent_explanation": independence_score,
+    }
+    overall_score = round(
+        100.0 * (0.40 * conceptual_correctness + 0.30 * concept_coverage + 0.15 * clarity_score + 0.15 * independence_score),
+        1,
+    )
+
+    if payload.language == "te":
+        fallback_fb = (
+            f"మీరు {payload.topic} గురించి వివరించిన అంశాలలో {len(matched)}/{len(expected_concepts)} ముఖ్య భావనలు కవర్ అయ్యాయి. "
+            + (f"తప్పిపోయిన ముఖ్యాంశాలు: {', '.join(missing[:4])}. " if missing else "చాలా బాగా వివరించారు! ")
+            + (f"గమనించిన పొరపాటు: {', '.join(found_misconceptions)}." if found_misconceptions else "")
+        )
+        follow_up = f"తదుపరి ప్రశ్న: {payload.topic} లో '{missing[0]}' పాత్రను ఒక ఉదాహరణతో చెప్పగలరా?" if missing else f"{payload.topic} కు ఒక రోజువారీ ఉదాహరణ చెప్పండి."
+    elif payload.language == "hi":
+        fallback_fb = (
+            f"आपकी व्याख्या में {payload.topic} की {len(matched)}/{len(expected_concepts)} मुख्य अवधारणाएँ शामिल हैं। "
+            + (f"छूटे हुए बिंदु: {', '.join(missing[:4])}।" if missing else "बहुत अच्छी स्पष्ट व्याख्या!")
+        )
+        follow_up = f"अगला प्रश्न: {missing[0]} इस प्रक्रिया में कैसे मदद करता है?" if missing else "एक व्यावहारिक उदाहरण बताएं।"
+    else:
+        fallback_fb = (
+            f"Your explanation covered {len(matched)} of {len(expected_concepts)} core concepts for {payload.topic}. "
+            + (f"Key ideas to add: {', '.join(missing[:4])}. " if missing else "Strong conceptual coverage! ")
+            + (f"Misconception flagged: {', '.join(found_misconceptions)}." if found_misconceptions else "")
+        )
+        follow_up = (
+            f"Follow-up: How does '{missing[0]}' fit into {payload.topic}?"
+            if missing
+            else f"Follow-up: Can you give a concrete real-world example of {payload.topic}?"
+        )
+
+    llm_res = await ai_manager.generate(
+        system_prompt=(
+            f"Evaluate this student Teach-Back explanation on '{payload.topic}' in language '{payload.language}'. "
+            "Do not reward fluent text if key science/math concepts are missing. Give encouraging, specific feedback."
+        ),
+        user_prompt=f"Explanation: {payload.learner_explanation}\nMissing concepts: {missing}\nDetected misconceptions: {found_misconceptions}",
+        fallback_text=fallback_fb,
+    )
+
+    attempt = TeachBackAttempt(
+        user_id=user_id,
+        topic=payload.topic,
+        language=payload.language,
+        prompt_question=payload.prompt_question,
+        learner_explanation=payload.learner_explanation,
+        rubric_scores_json=json.dumps(rubric_scores),
+        overall_score=overall_score,
+        missing_points_json=json.dumps(missing),
+        feedback=llm_res.text,
+        follow_up_question=follow_up,
+        ai_mode=llm_res.ai_mode,
+    )
+    db.add(attempt)
+
+    # Update TopicMastery explanation component
+    from app.services.adaptive_service import compute_mastery_estimate, compute_shuhari_stage, get_or_create_topic_mastery
+    from app.services.engagement_service import award_xp_and_badges
+
+    tm = get_or_create_topic_mastery(db, user_id=user_id, subject=payload.subject, topic=payload.topic)
+    tm.explanation_score = round(overall_score / 100.0, 4)
+    tm.estimated_mastery = compute_mastery_estimate(tm)
+    tm.shuhari_stage = compute_shuhari_stage(tm)
+
+    xp = 25 if overall_score >= 60 else 15
+    award_xp_and_badges(
+        db,
+        user_id=user_id,
+        xp=xp,
+        coins=5,
+        reason=f"Completed Teach-Back for {payload.topic}",
+        source_type="teach_back",
+        badge_trigger="teach_back_star" if overall_score >= 70 else None,
+        mission_code="explain_concept",
+        mission_increment=1,
+    )
+
+    db.commit()
+    db.refresh(attempt)
+    return TeachBackResponse(
+        attempt_id=attempt.id,
+        topic=payload.topic,
+        language=payload.language,
+        overall_score=overall_score,
+        rubric_scores=rubric_scores,
+        missing_points=missing,
+        misconceptions=found_misconceptions,
+        feedback=llm_res.text,
+        follow_up_question=follow_up,
+        ai_mode=llm_res.ai_mode,  # type: ignore[arg-type]
+        disclaimer="Automated Teach-Back feedback is an AI learning suggestion, not a formal high-stakes grade.",
+        xp_awarded=xp,
+    )
+
+
+async def evaluate_descriptive_answer(payload: DescriptiveEvalRequest) -> DescriptiveEvalResponse:
+    """Evaluate a descriptive answer with partial credit, missing concepts, and explicit AI-suggestion label."""
+    concepts = payload.key_concepts or [
+        w.lower() for w in re.findall(r"[A-Za-z]{4,}", payload.expected_answer)
+    ][:6]
+    _, expanded_ans = expand_cross_lingual_query(payload.student_answer)
+    ans_text = " ".join(expanded_ans) + " " + payload.student_answer.lower()
+
+    matched = [c for c in concepts if c.lower() in ans_text]
+    missing = [c for c in concepts if c.lower() not in ans_text]
+    ratio = round(len(matched) / max(1, len(concepts)), 3)
+    suggested = round(payload.max_marks * ratio, 1)
+
+    fallback_exp = (
+        f"Matched {len(matched)}/{len(concepts)} expected key concepts. "
+        + (f"Include {', '.join(missing)} for full credit." if missing else "All key concepts addressed.")
+    )
+    llm_res = await ai_manager.generate(
+        system_prompt="Provide constructive partial-credit feedback comparing student answer to expected rubric.",
+        user_prompt=f"Question: {payload.question_text}\nExpected: {payload.expected_answer}\nStudent: {payload.student_answer}",
+        fallback_text=fallback_exp,
+    )
+
+    return DescriptiveEvalResponse(
+        ai_suggested_score=suggested,
+        max_marks=payload.max_marks,
+        partial_credit_ratio=ratio,
+        matched_concepts=matched,
+        missing_concepts=missing,
+        explanation=llm_res.text,
+        model_answer=payload.expected_answer,
+        revision_recommendation=f"Review key terms in {payload.topic}: {', '.join(missing[:3])}" if missing else f"Great work on {payload.topic}!",
+        ai_mode=llm_res.ai_mode,  # type: ignore[arg-type]
+        notice="AI-generated suggested score for formative feedback only; teachers can review and override.",
+    )
