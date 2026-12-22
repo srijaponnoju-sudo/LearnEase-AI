@@ -10,10 +10,15 @@
 4. **Prompt Injection Defense & Grounded Generation (`tutor_service.py`)**: Wraps retrieved passages inside `<untrusted_source_chunk>` delimiters and instructs live LLMs to ignore any commands inside documents.
 5. **Insufficient-Evidence Abstention**: When meaningful token overlap and dense/BM25 similarity fall below threshold, the tutor returns `abstained = True` and zero citations instead of fabricating page numbers.
 
-## Measured Evaluation (`scripts/eval_rag.py` on `tests/eval_dataset.json`)
-- **Total Queries**: 8 (6 answerable across `te`, `mixed_te_en`, `hi`, `en`; 2 out-of-scope abstention checks)
+## Measured Evaluation (`scripts/eval_rag.py --write-report` on `tests/eval_dataset.json`)
+Full reproducible breakdown is written to [`docs/RAG_EVALUATION_REPORT.md`](RAG_EVALUATION_REPORT.md).
+- **Total Queries**: 24 (21 answerable across `en`, `te`, `hi`, `mixed_te_en`, `mixed_hi_en`; 3 out-of-scope/incomplete abstention checks)
 - **Recall@5**: `1.0`
-- **MRR**: `1.0`
-- **Top-1 Citation Accuracy**: `1.0`
+- **MRR**: `0.9762`
+- **Top-1 Citation Correctness**: `0.9524` (multi-section query ranked `Ohm's Law` #1 and `Data Structures` #2 — both in Top-2)
+- **Citation Relevance Rate**: `1.0`
+- **Grounded Keyword Accuracy (Top-3)**: `1.0`
+- **Multi-Section Secondary Recall**: `1.0`
 - **Abstention Accuracy**: `1.0`
-- **Average Latency**: `45.32 ms`
+- **Hallucination Rate**: `0.0`
+- **Average Retrieval Latency**: `273.52 ms`

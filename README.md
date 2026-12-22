@@ -16,7 +16,9 @@ LearnEase AI is **not a generic PDF chatbot**. It supports the complete learning
 - **Public Landing Page (`/`) & Authenticated Workspace (`/dashboard`)**: Full pre-login product showcase (Hero, Problem/Solution, How It Works, Features, Educational Levels, Live Accessibility Preview, Learning Philosophy, Footer) leading into a cohesive registered learner workspace.
 - **All-India Curriculum Coverage (Nursery to B.Tech)**: Structured hierarchy (`Education Level → Board/Institution → Class/Year → Stream → Subject`) covering **Nursery–Class 5**, **Class 6–10 (SSC State Board, CBSE NCERT, ICSE)**, **Intermediate (MPC, BiPC, CEC, MEC)**, **Diploma / Polytechnic (CSE, ECE, EEE, Mechanical, Civil)**, and **B.Tech Engineering (1st Year Common, CSE, AI & Data Science, ECE, EEE, Mechanical, Civil)** with cascading reset and 8+ discipline curated sample lessons (`Mathematics`, `Physics`, `Chemistry`, `Biology`, `History`, `Geography`, `Computer Science`, `Database Management Systems`).
 - **Complete Light, Dark & High-Contrast UI/UX**: Instant theme switcher across Landing, Auth, Onboarding, and every workspace module with circular mastery/goal rings, grouped sidebar navigation, and semantic surface contrast tokens.
-- **Persistent Contextual AI Tutor & Floating Agent (`/tutor` + `FloatingTutorAgent`)**: Full-page and floating assistant with persistent conversation history (create, rename, clear, delete), helpful/not-helpful feedback, copy/retry, contextual **Ask AI** buttons on Library documents and **Ask About This Question** on Practice questions, plus subject-isolated RAG.
+- **LearnEase AI Agent (`/tutor` + `/api/v1/agent/*`)**: Modular 15-step universal learning agent (`IntentClassifier`, `LearnerContextManager`, `TeachingPlanner`, 32-tool `ToolRegistry`/`ToolExecutor`, `SafetyValidator`, `LearningMemory`, `ResponseGenerator`, `BrowserWebSpeechAdapter`) supporting general topics without document uploads, structured lessons, inline practice checks, study plans, flashcards, mind maps, save-to-library, add-to-revision, and honest cross-session resume.
+- **Provider-Independent AI Adapter (`ai_provider.py`)**: Supports Gemini, Groq, any OpenAI-compatible API, local OpenAI-compatible endpoints (e.g., Ollama), explicit primary -> fallback routing, health checks (`POST /api/v1/tutor/status/check`), secret sanitization, and clearly labeled `deterministic_development` mode.
+- **Universal Two-Path Onboarding & Topic-Specific Mastery**: Start immediately (skip optional questions, zero academic requirement) or personalise with optional academic background; topic-specific demonstrated mastery, confidence %, and `evidence_summary` are tracked separately from onboarding comfort preferences.
 - **Multilingual & Cross-Lingual Experience (`te`, `en`, `hi`)**: Interface localization in Telugu, Hindi, and English; ask questions in Telugu or mixed Tenglish over English textbooks and receive cited explanations preserving essential technical terms.
 - **Document Intelligence & Honest OCR Fallback**: Supports `.pdf` (PyMuPDF), `.pptx` (python-pptx), `.docx` (python-docx), `.txt`/`.md`, and images (`.png`/`.jpg`/`.webp`). Automatically detects scanned pages, invokes Tesseract OCR, inspects installed `tessdata` packs honestly (warning if `tel`/`hin` packs are absent locally), and allows manual page-text correction and re-indexing.
 - **Evidence-Grounded Hybrid RAG Tutor**: Combines FAISS dense similarity + BM25 lexical matching + cross-lingual STEM lexicon expansion + Reciprocal Rank Fusion (RRF), 5 selectable teaching personalities (`patient`, `visual`, `exam_coach`, `socratic`, `practical`), strict prompt-injection chunk isolation, and insufficient-evidence abstention (never fabricates citations).
@@ -66,16 +68,26 @@ Open `http://localhost:5173`. Use **Load Sample Demo Textbook** during onboardin
 # Backend unit & integration tests
 backend\.venv\Scripts\python.exe -m pytest backend\tests -v
 
-# Cross-lingual RAG evaluation benchmark
-backend\.venv\Scripts\python.exe scripts\eval_rag.py
+# Cross-lingual 24-query RAG evaluation benchmark (+ writes docs/RAG_EVALUATION_REPORT.md)
+backend\.venv\Scripts\python.exe scripts\eval_rag.py --write-report
 
-# Frontend tests & production build
+# LearnEase AI Agent orchestration & tool evaluation benchmark
+backend\.venv\Scripts\python.exe scripts\eval_agent.py
+
+# Live uvicorn smoke test
+backend\.venv\Scripts\python.exe scripts\smoke_test.py
+
+# Microsoft Edge Playwright browser E2E test (isolated temp DB)
+backend\.venv\Scripts\python.exe scripts\run_e2e.py
+
+# Frontend tests, type check & production build
 npm --prefix frontend test
+frontend\node_modules\.bin\tsc.cmd --noEmit
 npm --prefix frontend run build
 ```
 
 ## 6. Documentation Index
-All product, architecture, database, API, RAG, adaptive, accessibility, offline, security, testing, deployment, pilot, and demo documentation lives in [`docs/`](docs/FEATURE_REGISTER.md).
+All product, architecture, agent, tool-registry, provider, RAG evaluation, database, API, adaptive, accessibility, offline, security, testing, deployment, pilot, and demo documentation lives in [`docs/`](docs/AGENT_ARCHITECTURE.md).
 
 ## 7. Known Limitations & Roadmap
 See [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and [ROADMAP.md](docs/ROADMAP.md) for current constraints (including missing local Telugu/Hindi Tesseract tessdata packs and deterministic fallback behavior when API keys are absent).
