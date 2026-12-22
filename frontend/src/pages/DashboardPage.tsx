@@ -117,7 +117,7 @@ const TOPIC_SUGGESTIONS = [
 ];
 
 export const DashboardPage: React.FC = () => {
-  const { user, profile: ctxProfile, t, notify } = useApp();
+  const { user, profile: ctxProfile, language, t, notify } = useApp();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [data, setData] = useState<DashboardData | null>(null);
@@ -519,7 +519,7 @@ export const DashboardPage: React.FC = () => {
                       target_goal: goalText,
                       target_subject: roadmapSubject,
                       current_level: profile.knowledge_level || 'beginner',
-                      preferred_language: profile.preferred_language || 'en',
+                      preferred_language: language || 'en',
                       daily_minutes: Math.max(10, Math.min(240, profile.daily_study_minutes || 30)),
                       target_weeks: 4,
                     }),
