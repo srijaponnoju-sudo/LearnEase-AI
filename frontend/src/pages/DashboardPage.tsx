@@ -199,7 +199,11 @@ export const DashboardPage: React.FC = () => {
 
   const handleLearnTodaySubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const q = learnInput.trim() || profile.subject_goal;
+    const q = (learnInput.trim() || profile.subject_goal || '').trim();
+    if (!q) {
+      notify('Please enter a topic or question (or click one of the example suggestions below).', 'warning');
+      return;
+    }
     navigate(`/tutor?prompt=${encodeURIComponent(q)}`);
   };
 
@@ -426,6 +430,73 @@ export const DashboardPage: React.FC = () => {
 
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
+          {/* Personalised Learning Strategy */}
+          <section className="card-surface p-5 space-y-3" aria-label="Personalised Learning Strategy">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-bold text-base">Your Learning Strategy</h2>
+                <p className="text-xs text-ink-secondary">
+                  Understand → Diagnose → Learn → Practise → Evaluate → Revise → Master
+                </p>
+              </div>
+              <span className="text-xs px-2.5 py-1 rounded-full bg-surface-muted font-semibold">
+                {profile.daily_study_minutes} mins/day · {masteryPct}% overall
+              </span>
+            </div>
+            {analytics.is_empty ? (
+              <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-surface-muted/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div>
+                  <div className="font-semibold text-sm">Current Stage: Understand & Diagnose</div>
+                  <p className="text-ink-secondary mt-0.5">
+                    We do not have enough learning activity yet to rank weak topics. Start with a short diagnostic or ask the AI Tutor any topic above.
+                  </p>
+                </div>
+                <Link
+                  to="/practice"
+                  className="px-3.5 py-2 rounded-lg bg-brand-teal text-white font-semibold shrink-0 text-center"
+                >
+                  Start Short Diagnostic
+                </Link>
+              </div>
+            ) : (
+              <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
+                <div className="p-3 rounded-xl border border-[var(--color-border)] bg-surface-muted/40">
+                  <div className="font-bold text-ink-secondary uppercase text-[10px]">1. Goal & Focus</div>
+                  <div className="font-semibold mt-1">{profile.subject_goal || 'Open Learning'}</div>
+                  <div className="text-ink-secondary mt-0.5">
+                    {analytics.summary.weak_areas.length > 0
+                      ? `Priority gap: ${analytics.summary.weak_areas[0]}`
+                      : 'Building foundational fluency'}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl border border-[var(--color-border)] bg-surface-muted/40">
+                  <div className="font-bold text-ink-secondary uppercase text-[10px]">2. Next Action</div>
+                  <div className="font-semibold mt-1">
+                    {dueNow.length > 0
+                      ? `Revise ${dueNow[0].topic}`
+                      : recommendations.recommendations[0]?.title || 'Continue Learning'}
+                  </div>
+                  <div className="text-ink-secondary mt-0.5">
+                    {dueNow.length > 0
+                      ? `${dueNow.length} topic(s) due for spaced repetition`
+                      : recommendations.recommendations[0]?.reason || 'Based on your recent activity'}
+                  </div>
+                </div>
+                <div className="p-3 rounded-xl border border-[var(--color-border)] bg-surface-muted/40">
+                  <div className="font-bold text-ink-secondary uppercase text-[10px]">3. Evidence Snapshot</div>
+                  <div className="font-semibold mt-1">
+                    {analytics.summary.assessments_completed} quiz(zes) · {analytics.summary.teach_backs_completed} teach-back(s)
+                  </div>
+                  <div className="text-ink-secondary mt-0.5">
+                    {analytics.summary.strong_areas.length > 0
+                      ? `Strongest: ${analytics.summary.strong_areas[0]}`
+                      : 'Complete a practice check to build confidence'}
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+
           {/* Kaizen Daily Target */}
           <section className="card-surface p-5 border-l-4 border-l-brand-teal">
             <div className="flex items-center justify-between gap-2 mb-2">

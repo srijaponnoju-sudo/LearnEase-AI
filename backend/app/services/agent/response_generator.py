@@ -240,15 +240,28 @@ class ResponseGenerator:
             elif lang == "hi":
                 prefix = f"**हिन्दी शिक्षण मार्गदर्शिका ({topic}):** स्पष्टता के लिए प्रमुख तकनीकी शब्द अंग्रेजी में भी रखे गए हैं।\n\n"
 
+            mode = ctx.preferred_teaching_mode
+            mode_note = {
+                "patient": "**Patient Teacher Approach:** Take your time—let's build one calm step at a time with zero pressure.",
+                "visual": "**Visual Explainer Approach:** Picture the flow diagram below and trace each arrow from input to result.",
+                "exam_coach": "**Exam Coach Approach:** Focus on exact definitions, scoring keywords, and avoiding common exam traps.",
+                "socratic": "**Socratic Tutor Approach:** Pause after each step and predict why it holds before reading the worked example.",
+                "practical": "**Practical Mentor Approach:** Connect every concept below directly to real-world daily tasks and projects.",
+            }.get(mode, "")
+
             lines = [
-                f"{prefix}**Structured Lesson: {structured_lesson.topic}** (`{structured_lesson.teaching_level.replace('_', ' ')}`)",
+                f"{prefix}**Structured Lesson: {structured_lesson.topic}** (`{structured_lesson.teaching_level.replace('_', ' ')}` · {mode} mode)",
                 f"*{structured_lesson.difficulty_reason}*",
+            ]
+            if mode_note:
+                lines.append(mode_note)
+            lines.extend([
                 f"\n**Learning Objective:** {structured_lesson.learning_objective}",
                 f"**Overview:** {structured_lesson.introduction}",
                 f"\n**Core Concept:** {structured_lesson.concept_explanation}",
                 f"**Simple Analogy:** {structured_lesson.analogy}",
                 "\n**Step-by-Step:**",
-            ]
+            ])
             lines.extend(f"{i}. {st}" for i, st in enumerate(structured_lesson.step_by_step, start=1))
             if structured_lesson.worked_examples:
                 lines.append("\n**Worked Example:**")
@@ -257,6 +270,10 @@ class ResponseGenerator:
                 lines.append(f"\n**Visual Flow:**\n```\n{structured_lesson.visual_representation}\n```")
             if glossary:
                 lines.append(f"\n**Bilingual Terms:** {glossary}")
+            if mode == "socratic":
+                lines.append(f"\n**Guiding Question:** Before moving on, what would happen if we changed one input in {structured_lesson.topic}?")
+            elif mode == "exam_coach":
+                lines.append(f"\n**Exam Trap Watch:** Always verify units, boundary conditions, and definitions when answering {structured_lesson.topic} questions.")
             lines.append(f"\n**Next Recommended:** {structured_lesson.next_recommended_lesson}")
             lines.append("\n_(Deterministic Development Mode — configure `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENAI_COMPATIBLE_API_KEY`, or `LOCAL_LLM_BASE_URL` for live generative responses.)_")
             return "\n".join(lines)
@@ -273,7 +290,17 @@ class ResponseGenerator:
         body = exp.get("explanation") or exp.get("simplified") or f"Here is a structured overview of **{topic}** ({classified.subject})."
         analogy = exp.get("analogy", "")
         examples = tool_outputs.get("generate_examples", {}).get("examples", [])
-        lines = [f"**{topic}** (`{plan.teaching_level.replace('_', ' ')}` · {ctx.preferred_teaching_mode} mode)", "", body]
+        mode = ctx.preferred_teaching_mode
+        mode_addon = {
+            "patient": "**Step-by-Step Pace:** Read the core idea slowly, then try the example below.",
+            "visual": f"**Concept Map:** [{topic}] -> Core Idea -> Real Example -> Practice Check",
+            "exam_coach": f"**Exam Key Point:** Define `{topic}` clearly and show one worked step to earn full marks.",
+            "socratic": f"**Think First:** How would you explain `{topic}` in one sentence before checking the example?",
+            "practical": f"**Real-World Link:** Notice where `{topic}` appears in everyday tools, measurements, or software.",
+        }.get(mode, "")
+        lines = [f"**{topic}** (`{plan.teaching_level.replace('_', ' ')}` · {mode} mode)", "", body]
+        if mode_addon:
+            lines.append(f"\n{mode_addon}")
         if analogy:
             lines.append(f"\n**Analogy:** {analogy}")
         if examples:

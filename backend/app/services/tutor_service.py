@@ -541,6 +541,19 @@ async def transform_document_content(
             "source_connection": sentences[:2],
             "note": "Learners can change preferred local context anytime in Profile Settings.",
         }
+    elif payload.resource_type == "practice_questions":
+        questions = []
+        for idx, s in enumerate(sentences[:4], start=1):
+            questions.append(
+                {
+                    "question": f"Q{idx}: Based on {chapter_name}, explain: {s[:110]}",
+                    "hint": f"Check page {chunks[0].page_number} of your document.",
+                }
+            )
+        content_dict = {
+            "chapter": chapter_name,
+            "questions": questions or [{"question": f"Summarize the core idea of {chapter_name}.", "hint": "Use your own words."}],
+        }
     else:  # worked_example
         content_dict = {
             "problem": f"Worked example from {chapter_name}",

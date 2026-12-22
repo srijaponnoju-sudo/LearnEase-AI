@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckSquare, ClipboardList } from 'lucide-react';
 import { CurriculumBrowser } from '../components/CurriculumBrowser';
 import { useApp } from '../context/AppContext';
-import { apiRequest } from '../lib/api';
+import { apiRequest, ApiError } from '../lib/api';
 
 interface TopicMasteryItem {
   id: number;
@@ -44,12 +45,16 @@ export const MyLearningPage: React.FC = () => {
   }, []);
 
   const moveCard = async (item: TopicMasteryItem, nextCol: TopicMasteryItem['kanban_status']) => {
-    await apiRequest('/learning/kanban', {
-      method: 'PATCH',
-      body: JSON.stringify({ subject: item.subject, topic: item.topic, kanban_status: nextCol }),
-    });
-    notify(`Moved '${item.topic}' to ${nextCol.replace('_', ' ').toUpperCase()}.`, 'success');
-    void loadMastery();
+    try {
+      await apiRequest('/learning/kanban', {
+        method: 'PATCH',
+        body: JSON.stringify({ subject: item.subject, topic: item.topic, kanban_status: nextCol }),
+      });
+      notify(`Moved '${item.topic}' to ${nextCol.replace('_', ' ').toUpperCase()}.`, 'success');
+      void loadMastery();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Unable to update topic status.', 'warning');
+    }
   };
 
   const submitHansei = async (e: React.FormEvent) => {
@@ -80,8 +85,12 @@ export const MyLearningPage: React.FC = () => {
 
       <CurriculumBrowser
         onLoadSampleChapter={async (stageId, branchName) => {
-          await apiRequest(`/documents/demo-seed?stage_id=${stageId}`, { method: 'POST' });
-          notify(`Loaded guide for ${branchName}!`, 'success');
+          try {
+            const doc = await apiRequest<{ title: string }>(`/documents/demo-seed?stage_id=${stageId}`, { method: 'POST' });
+            notify(`Loaded guide '${doc.title}' for ${branchName}! Open My Library or AI Tutor to study it.`, 'success');
+          } catch (err) {
+            notify(err instanceof ApiError ? err.message : 'Could not load curriculum guide.', 'error');
+          }
         }}
       />
 
@@ -100,7 +109,14 @@ export const MyLearningPage: React.FC = () => {
                 <span className="text-xs px-2 py-0.5 rounded-full bg-surface-muted">{cards.length}</span>
               </div>
               {cards.length === 0 ? (
-                <p className="text-xs text-ink-secondary">No topics here yet.</p>
+                <div className="text-xs text-ink-secondary space-y-1.5">
+                  <p>No topics here yet.</p>
+                  {col.id === 'to_learn' && (
+                    <Link to="/tutor" className="text-brand-blue font-semibold hover:underline inline-block">
+                      Start a topic in AI Tutor →
+                    </Link>
+                  )}
+                </div>
               ) : (
                 cards.map((card) => (
                   <div key={card.id} className="p-3 rounded-xl border border-[var(--color-border)] bg-surface-muted space-y-2">

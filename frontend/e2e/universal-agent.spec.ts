@@ -24,9 +24,19 @@ test.describe('LearnEase AI Universal Learner & AI Agent E2E', () => {
     await expect(page.getByRole('tab', { name: /Start Learning Immediately/i })).toBeVisible();
     await page.getByRole('button', { name: /Skip Optional Questions & Enter Workspace/i }).click();
 
-    // 3. Dashboard loads with universal prompt
+    // 3. Dashboard loads with universal prompt & Learning Strategy
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByText(/What would you like to learn today\?/i)).toBeVisible();
+    await expect(page.getByText(/Your Learning Strategy/i)).toBeVisible();
+    await page.screenshot({ path: '../assets/screenshots/01-dashboard.png', fullPage: true });
+
+    // 3b. My Learning Curriculum Explorer -> click subject -> verify chapters/actions
+    await page.goto('/my-learning');
+    await expect(page.getByText(/All-India Curriculum Explorer/i)).toBeVisible();
+    await page.getByRole('button', { name: /Mathematics/i }).first().click();
+    await expect(page.getByText(/Mathematics — Chapters & Learning Path/i)).toBeVisible();
+    await page.screenshot({ path: '../assets/screenshots/02-my-learning.png', fullPage: true });
+    await page.goto('/dashboard');
 
     // 4. Open AI Tutor & start a general Python lesson WITHOUT uploading any document
     await page.getByLabel(/What would you like to learn today\?/i).fill('I want to learn Python programming from zero.');
@@ -38,6 +48,7 @@ test.describe('LearnEase AI Universal Learner & AI Agent E2E', () => {
     // 5. Verify structured lesson & inline practice question appear
     await expect(page.getByRole('heading', { name: /Python Programming/i })).toBeVisible();
     await expect(page.getByText(/Quick Knowledge Check/i)).toBeVisible();
+    await page.screenshot({ path: '../assets/screenshots/03-ai-tutor.png', fullPage: true });
 
     // 6. Complete inline practice question & verify mastery feedback
     const answerBox = page.getByPlaceholder(/Type your answer/i).first();
@@ -57,10 +68,13 @@ test.describe('LearnEase AI Universal Learner & AI Agent E2E', () => {
     await page.reload();
     await expect(page.getByText(/Saved Sessions \(1\)/i)).toBeVisible();
 
-    // 8. Seed sample document in Library & test cited RAG question
+    // 8. Seed sample document in Library, inspect it & test cited RAG question
     await page.goto('/library');
     await page.getByLabel(/Choose discipline sample to seed/i).selectOption('Mathematics');
     await expect(page.getByText(/Mathematics — Curated Sample Lesson/i)).toBeVisible();
+    await page.getByRole('button', { name: /^Inspect$/i }).first().click();
+    await expect(page.getByText(/Page 1/i).first()).toBeVisible();
+    await page.screenshot({ path: '../assets/screenshots/04-my-library.png', fullPage: true });
 
     await page.goto('/tutor');
     await page.getByLabel(/Document Context/i).selectOption({ index: 1 });

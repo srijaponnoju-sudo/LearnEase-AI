@@ -285,7 +285,24 @@ class LearningAgent:
                 source_ref=f"session:{session.id}",
             )
 
-        # 13. Safe observability action log (no secrets, no chain-of-thought)
+        # 13. Safe observability action log & daily mission progress (no secrets, no chain-of-thought)
+        if classified.intent not in ("clarification", "progress_query") and not (
+            abstained_doc and classified.intent == "document_qa"
+        ):
+            from app.services.engagement_service import award_xp_and_badges
+
+            award_xp_and_badges(
+                db,
+                user_id=user_id,
+                xp=10,
+                coins=1,
+                reason=f"Studied {classified.topic}",
+                source_type="tutor_chat",
+                mission_code="learn_concept",
+                mission_increment=1,
+                client_event_id=f"tutor_msg:{msg.id}",
+            )
+
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         db.add(
             AgentActionLog(

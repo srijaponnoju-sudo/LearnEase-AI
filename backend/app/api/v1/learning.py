@@ -46,6 +46,7 @@ from app.services.evaluation_service import (
 from app.services.knowledge_graph import export_graph_with_mastery
 from app.services.curriculum_catalog import (
     get_legacy_compatible_catalog,
+    get_lessons_for_selection,
     get_questions_for_selection,
     get_stage_for_education_level,
 )
@@ -58,6 +59,37 @@ router = APIRouter(tags=["adaptive-learning"])
 @router.get("/curriculum/catalog")
 def get_curriculum_catalog() -> list:
     return get_legacy_compatible_catalog()
+
+
+@router.get("/curriculum/subject-detail")
+def get_curriculum_subject_detail(stage_id: str = "", subject: str = "") -> dict:
+    """Return curated lessons, topics, learning objectives, and question count for a stage/subject."""
+    lessons = get_lessons_for_selection(
+        education_level_id=stage_id or None,
+        subjects=[subject] if subject else None,
+    )
+    questions = get_questions_for_selection(
+        education_level_id=stage_id or None,
+        subject=subject or None,
+    )
+    return {
+        "stage_id": stage_id,
+        "subject": subject,
+        "chapters": [
+            {
+                "lesson_id": ls.get("lesson_id", ls["topic"]),
+                "title": ls["topic"],
+                "subject": ls["subject"],
+                "difficulty": ls.get("difficulty", "beginner"),
+                "learning_objective": ls.get("learning_objective", ""),
+                "summary": ls.get("summary", ""),
+                "source_type": ls.get("source_type", "curated_sample"),
+            }
+            for ls in lessons
+        ],
+        "practice_question_count": len(questions),
+        "has_curated_content": len(lessons) > 0,
+    }
 
 
 @router.get("/assessments/diagnostic", response_model=List[AssessmentQuestionOut])
@@ -431,6 +463,14 @@ def move_kanban_card(
     db: Session = Depends(get_db),
 ) -> dict:
     tm = get_or_create_topic_mastery(db, user_id=current_user.id, subject=payload.subject, topic=payload.topic)
+    if payload.kanban_status == "mastered" and tm.estimated_mastery < 0.7:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"'{tm.topic}' is at {round(tm.estimated_mastery * 100)}% estimated mastery. "
+                "Complete practice questions or a Teach-Back explanation (>=70% mastery) before marking it Mastered."
+            ),
+        )
     tm.kanban_status = payload.kanban_status
     db.commit()
     return {"topic": tm.topic, "kanban_status": tm.kanban_status}

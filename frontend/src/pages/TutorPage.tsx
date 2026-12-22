@@ -25,7 +25,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { apiRequest } from '../lib/api';
+import { apiRequest, ApiError } from '../lib/api';
 import { getSpeechCapabilities, pauseSpeaking, resumeSpeaking, speakText, startSpeechRecognition, stopSpeaking } from '../lib/speech';
 
 interface DocItem {
@@ -178,8 +178,11 @@ export const TutorPage: React.FC = () => {
   const [docs, setDocs] = useState<DocItem[]>([]);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<number | undefined>(undefined);
-  const [selectedDocId, setSelectedDocId] = useState<number | ''>('');
-  const [selectedSubject, setSelectedSubject] = useState<string>('');
+  const [selectedDocId, setSelectedDocId] = useState<number | ''>(() => {
+    const raw = searchParams.get('doc_id');
+    return raw && Number.isFinite(Number(raw)) ? Number(raw) : '';
+  });
+  const [selectedSubject, setSelectedSubject] = useState<string>(() => searchParams.get('subject') || '');
   const [teachingMode, setTeachingMode] = useState<string>(profile?.preferred_teaching_mode || 'patient');
   const [question, setQuestion] = useState(() => searchParams.get('prompt') || '');
   const [asking, setAsking] = useState(false);
@@ -205,7 +208,11 @@ export const TutorPage: React.FC = () => {
 
   useEffect(() => {
     const p = searchParams.get('prompt');
+    const subj = searchParams.get('subject');
+    const docIdParam = searchParams.get('doc_id');
     if (p) setQuestion(p);
+    if (subj) setSelectedSubject(subj);
+    if (docIdParam && Number.isFinite(Number(docIdParam))) setSelectedDocId(Number(docIdParam));
   }, [searchParams]);
 
   useEffect(() => {
@@ -263,8 +270,12 @@ export const TutorPage: React.FC = () => {
       });
       setActiveSessionId(res.session_id);
       await loadData();
-    } catch {
-      setErrorMsg('Could not reach LearnEase AI Agent. Check connectivity or retry your question.');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not reach LearnEase AI Agent. Check connectivity or retry your question.',
+      );
       setLastFailedPrompt(q);
     } finally {
       setAsking(false);

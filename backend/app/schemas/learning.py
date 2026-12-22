@@ -100,7 +100,7 @@ class TransformRequest(BaseModel):
     document_id: int
     chapter: Optional[str] = None
     resource_type: str = Field(
-        pattern="^(summary|simple_explanation|detailed_explanation|important_points|definition|flashcards|mind_map|concept_map|worked_example|formula_sheet|revision_note|glossary|concept_bridge|local_context)$"
+        pattern="^(summary|simple_explanation|detailed_explanation|important_points|definition|flashcards|mind_map|concept_map|worked_example|formula_sheet|revision_note|glossary|concept_bridge|local_context|practice_questions)$"
     )
     language: Optional[LanguageCode] = None
     topic: Optional[str] = None

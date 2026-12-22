@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Bot,
@@ -66,6 +67,7 @@ const TRANSFORM_TYPES = [
   ['mind_map', 'Mind / Concept Map'],
   ['formula_sheet', 'Formula Sheet'],
   ['glossary', 'Bilingual Glossary'],
+  ['practice_questions', 'Practice Questions'],
 ] as const;
 
 export const LibraryPage: React.FC = () => {
@@ -89,6 +91,7 @@ export const LibraryPage: React.FC = () => {
   const [uploadSubject, setUploadSubject] = useState('Mathematics');
   const [searchTerm, setSearchTerm] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [inspecting, setInspecting] = useState(false);
   const [transforming, setTransforming] = useState(false);
 
   const loadAll = async (q = searchTerm) => {
@@ -139,8 +142,16 @@ export const LibraryPage: React.FC = () => {
 
   const inspectDoc = async (doc: DocItem) => {
     setSelectedDoc(doc);
-    const pList = await apiRequest<PageItem[]>(`/documents/${doc.id}/pages`);
-    setPages(pList);
+    setInspecting(true);
+    try {
+      const pList = await apiRequest<PageItem[]>(`/documents/${doc.id}/pages`);
+      setPages(pList);
+    } catch (err) {
+      setPages([]);
+      notify(err instanceof ApiError ? err.message : 'Unable to load extracted pages for this document.', 'error');
+    } finally {
+      setInspecting(false);
+    }
   };
 
   const savePageFix = async (pageNum: number) => {
@@ -175,11 +186,21 @@ export const LibraryPage: React.FC = () => {
     }
   };
 
-  const handleDeleteDoc = async (docId: number) => {
-    await apiRequest(`/documents/${docId}`, { method: 'DELETE' });
-    if (selectedDoc?.id === docId) setSelectedDoc(null);
-    notify('Document deleted.', 'info');
-    void loadAll();
+  const handleDeleteDoc = async (doc: DocItem) => {
+    if (!window.confirm(`Delete "${doc.title}" from your Library? This will also remove its search chunks.`)) {
+      return;
+    }
+    try {
+      await apiRequest(`/documents/${doc.id}`, { method: 'DELETE' });
+      if (selectedDoc?.id === doc.id) {
+        setSelectedDoc(null);
+        setPages([]);
+      }
+      notify('Document deleted.', 'info');
+      void loadAll();
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Could not delete document.', 'error');
+    }
   };
 
   const handleReportResource = async (resId: number) => {
@@ -396,6 +417,12 @@ export const LibraryPage: React.FC = () => {
                     >
                       <Bot className="w-3.5 h-3.5" /> Ask AI
                     </button>
+                    <Link
+                      to={`/tutor?doc_id=${d.id}&subject=${encodeURIComponent(d.subject)}&prompt=${encodeURIComponent(`Explain key concepts from ${d.title}`)}`}
+                      className="px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] text-xs font-semibold hover:bg-surface-muted"
+                    >
+                      Open Tutor
+                    </Link>
                     <button
                       type="button"
                       onClick={() => void inspectDoc(d)}
@@ -406,9 +433,13 @@ export const LibraryPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={async () => {
-                        await apiRequest(`/documents/${d.id}/retry`, { method: 'POST' });
-                        notify(`Re-indexed ${d.title}.`, 'success');
-                        void loadAll();
+                        try {
+                          await apiRequest(`/documents/${d.id}/retry`, { method: 'POST' });
+                          notify(`Re-indexed ${d.title}.`, 'success');
+                          void loadAll();
+                        } catch (err) {
+                          notify(err instanceof ApiError ? err.message : 'Re-indexing failed.', 'error');
+                        }
                       }}
                       title="Re-index document"
                       aria-label={`Re-index ${d.title}`}
@@ -418,7 +449,7 @@ export const LibraryPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void handleDeleteDoc(d.id)}
+                      onClick={() => void handleDeleteDoc(d)}
                       className="p-1.5 rounded-lg text-status-error hover:bg-surface-muted"
                       aria-label={`Delete ${d.title}`}
                     >
@@ -439,6 +470,16 @@ export const LibraryPage: React.FC = () => {
           </h2>
           {selectedDoc && (
             <>
+              <div className="flex flex-wrap gap-2 text-[11px] text-ink-secondary bg-surface-muted/50 px-3 py-2 rounded-xl border border-[var(--color-border)]">
+                <span>Type: <strong>{selectedDoc.file_type.toUpperCase()}</strong></span>
+                <span>·</span>
+                <span>Language: <strong>{selectedDoc.language_detected.toUpperCase()}</strong></span>
+                <span>·</span>
+                <span>OCR: <strong>{selectedDoc.ocr_used ? 'Applied' : selectedDoc.is_scanned ? 'Scanned' : 'Digital Text'}</strong></span>
+                <span>·</span>
+                <span>Trust: <strong>{selectedDoc.trust_status}</strong></span>
+              </div>
+
               <div className="flex flex-wrap gap-2">
                 {TRANSFORM_TYPES.map(([type, label]) => (
                   <button
@@ -452,6 +493,12 @@ export const LibraryPage: React.FC = () => {
                   </button>
                 ))}
               </div>
+
+              {inspecting ? (
+                <p className="text-xs text-ink-secondary">Loading extracted pages...</p>
+              ) : pages.length === 0 ? (
+                <p className="text-xs text-ink-secondary">No extracted text pages were found for this document.</p>
+              ) : null}
 
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                 {pages.map((p) => (
