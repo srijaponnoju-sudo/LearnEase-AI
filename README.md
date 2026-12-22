@@ -47,7 +47,18 @@ LearnEase AI is **not a generic PDF chatbot**. It supports the complete learning
 Copy-Item .env.example .env
 ```
 
-### Backend Setup & Run
+### One-Command Startup (Tested on Windows PowerShell)
+Starts both FastAPI (port `8000`) and Vite (port `5173`) after applying Alembic migrations:
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start_learnease.ps1 -OpenBrowser
+```
+Stop both local servers cleanly:
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\stop_learnease.ps1
+```
+
+### Manual Two-Terminal Setup & Run (VS Code)
+#### Terminal 1 — Backend (FastAPI on port `8000`)
 ```powershell
 python -m venv backend\.venv
 backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
@@ -55,13 +66,22 @@ Push-Location backend
 .\.venv\Scripts\alembic.exe upgrade head
 .\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
 ```
+Verify backend health at `http://127.0.0.1:8000/health` (Swagger UI: `http://127.0.0.1:8000/docs`). Press `Ctrl+C` in Terminal 1 to stop.
 
-### Frontend Setup & Run
+#### Terminal 2 — Frontend (Vite on port `5173`)
 ```powershell
 npm --prefix frontend install
-npm --prefix frontend run dev
+Set-Location frontend
+npm run dev
 ```
-Open `http://localhost:5173`. Use **Load Sample Demo Textbook** during onboarding or in **My Library** to run the guided vertical slice immediately.
+Open `http://localhost:5173` in Microsoft Edge. Press `Ctrl+C` in Terminal 2 to stop. See [docs/LOCAL_DEMO_GUIDE.md](docs/LOCAL_DEMO_GUIDE.md) for the complete step-by-step demo walkthrough.
+
+### Troubleshooting (Windows)
+- **ExecutionPolicy error running `.ps1` scripts**: Use `powershell -ExecutionPolicy Bypass -File scripts\start_learnease.ps1`.
+- **Port `8000` or `5173` already in use**: Run `powershell -ExecutionPolicy Bypass -File scripts\stop_learnease.ps1` and retry.
+- **Database schema out of date**: Run `.\.venv\Scripts\alembic.exe upgrade head` inside `backend\`.
+- **API calls fail / CORS error**: Ensure backend runs on `127.0.0.1:8000`, frontend runs on `localhost:5173`, and `ALLOWED_ORIGINS` in `.env` includes `http://localhost:5173,http://127.0.0.1:5173`.
+- **Deterministic Mode badge shown**: This is expected when no live LLM key (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENAI_COMPATIBLE_API_KEY`, or `LOCAL_LLM_BASE_URL`) is set in `.env`.
 
 ## 5. Testing & Evaluation
 ```powershell
