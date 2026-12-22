@@ -34,7 +34,9 @@ class DocumentOut(BaseModel):
 class DocumentPageOut(BaseModel):
     page_number: int
     chapter_title: str
+    raw_text: Optional[str] = None
     cleaned_text: str
+    language_detected: Optional[str] = None
     extraction_confidence: float
     ocr_applied: bool
     user_corrected: bool

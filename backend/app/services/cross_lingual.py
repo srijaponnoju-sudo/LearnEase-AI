@@ -42,6 +42,16 @@ CONCEPT_LEXICON: List[Tuple[str, str, str, Tuple[str, ...]]] = [
     ("derivative", "అవకలనం", "अवकलन", ("differentiation", "slope", "tangent", "dx")),
     ("signal", "సంకేతం", "सिग्नल", ("lti", "convolution", "frequency", "fourier")),
     ("triangle", "త్రిభుజం", "त्रिभुज", ("square", "circle", "shapes", "geometry")),
+    ("python", "పైథాన్", "पायथन", ("programming", "code", "loop", "variable", "coding", "प्रोग्रामिंग")),
+    ("loop", "లూప్", "लूप", ("iteration", "for loop", "while loop", "java loop", "दोहराव")),
+    ("variable", "వేరియబుల్", "चर", ("identifier", "assignment", "data type", "वेरिएबल")),
+    ("artificial intelligence", "కృత్రిమ మేధస్సు", "कृत्रिम बुद्धिमत्ता", ("machine learning", "neural network", "ai", "ml", "मशीन लर्निंग")),
+    ("operating system", "ఆపరేటింగ్ సిస్టమ్", "ऑपरेटिंग सिस्टम", ("process", "scheduling", "memory management", "os", "deadlock")),
+    ("grammar", "వ్యాకరణం", "व्याकरण", ("tense", "noun", "verb", "sentence", "english grammar")),
+    ("atom", "పరమాణువు", "परमाणु", ("proton", "neutron", "electron", "atomic", "nucleus")),
+    ("digestive system", "జీర్ణవ్యవస్థ", "पाचन तंत्र", ("stomach", "enzyme", "digestion", "amylase", "nutrition")),
+    ("water cycle", "జల చక్రం", "जल चक्र", ("evaporation", "condensation", "precipitation", "hydrological")),
+    ("freedom movement", "స్వాతంత్ర్య ఉద్యమం", "स्वतंत्रता आंदोलन", ("gandhi", "quit india", "independence", "satyagraha", "1947")),
 ]
 
 # Stopwords & generic words that must NEVER trigger cross-lingual concept expansion
@@ -49,6 +59,7 @@ _EXPANSION_STOPWORDS = {
     "in", "out", "of", "to", "by", "on", "at", "is", "are", "was", "were", "the", "and", "or",
     "first", "last", "step", "rate", "flow", "work", "part", "base", "case", "call", "self",
     "time", "green", "pigment", "change", "small", "water", "light", "price", "salt", "line",
+    "kya", "hai", "hain", "aur", "mein", "kaise", "kyun", "kiska", "kaun", "ela", "enti",
 }
 
 # Reverse lookup index built once with strict filtering

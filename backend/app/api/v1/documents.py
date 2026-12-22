@@ -24,6 +24,7 @@ from app.services.document_service import (
     reindex_document,
     update_page_text_and_rechunk,
 )
+from app.services.cross_lingual import detect_script_language
 from app.services.tutor_service import transform_document_content
 
 
@@ -140,7 +141,9 @@ def get_document_pages(
         DocumentPageOut(
             page_number=p.page_number,
             chapter_title=p.chapter_title,
+            raw_text=p.raw_text,
             cleaned_text=p.cleaned_text,
+            language_detected=detect_script_language(p.cleaned_text),
             extraction_confidence=p.extraction_confidence,
             ocr_applied=p.ocr_applied,
             user_corrected=p.user_corrected,
@@ -168,7 +171,9 @@ def correct_document_page(
     return DocumentPageOut(
         page_number=page.page_number,
         chapter_title=page.chapter_title,
+        raw_text=page.raw_text,
         cleaned_text=page.cleaned_text,
+        language_detected=detect_script_language(page.cleaned_text),
         extraction_confidence=page.extraction_confidence,
         ocr_applied=page.ocr_applied,
         user_corrected=page.user_corrected,

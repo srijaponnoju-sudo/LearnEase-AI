@@ -24,27 +24,43 @@ ALLOWED_EXTENSIONS = {".pdf", ".pptx", ".ppt", ".docx", ".txt", ".md", ".png", "
 
 
 def get_ocr_capabilities() -> Dict[str, Any]:
-    """Inspect Tesseract binary and installed tessdata language packs honestly."""
+    """Inspect Tesseract binary and installed tessdata language packs honestly, with clear installation instructions."""
     settings = get_settings()
     cmd = settings.tesseract_cmd
     if cmd and Path(cmd).exists():
         pytesseract.pytesseract.tesseract_cmd = cmd
+    install_guide = {
+        "windows": "Download tel.traineddata and hin.traineddata from github.com/tesseract-ocr/tessdata_fast into C:\\Program Files\\Tesseract-OCR\\tessdata\\",
+        "linux": "Run: sudo apt-get install tesseract-ocr-tel tesseract-ocr-hin tesseract-ocr-eng",
+    }
     try:
         langs = pytesseract.get_languages(config="")
+        missing = [code for code in ("eng", "tel", "hin") if code not in langs]
+        note = (
+            "All English, Telugu, and Hindi OCR language packs are available."
+            if not missing
+            else f"Missing offline OCR language pack(s): {', '.join(missing)}. Text uploads still work, or edit extracted pages manually."
+        )
         return {
             "tesseract_available": True,
             "installed_languages": langs,
+            "missing_languages": missing,
             "supports_english": "eng" in langs,
             "supports_telugu": "tel" in langs,
             "supports_hindi": "hin" in langs,
+            "install_instructions": install_guide,
+            "status_note": note,
         }
     except Exception:  # noqa: BLE001
         return {
             "tesseract_available": False,
             "installed_languages": [],
+            "missing_languages": ["eng", "tel", "hin"],
             "supports_english": False,
             "supports_telugu": False,
             "supports_hindi": False,
+            "install_instructions": install_guide,
+            "status_note": "Tesseract OCR binary not detected. Digital PDF/DOCX/PPTX/TXT parsing still works; scanned uploads enter manual review fallback.",
         }
 
 
@@ -92,27 +108,30 @@ def _run_ocr_on_image(image: Image.Image, preferred_lang: str) -> Tuple[str, flo
 
     lang_arg = "+".join(lang_parts) if lang_parts else "eng"
     gray = image.convert("L")
-    data = pytesseract.image_to_data(gray, lang=lang_arg, output_type=pytesseract.Output.DICT)
-    words = []
-    confs = []
-    for txt, conf in zip(data.get("text", []), data.get("conf", [])):
-        t = (txt or "").strip()
-        if t:
-            words.append(t)
-        try:
-            c = float(conf)
-            if c >= 0:
-                confs.append(c / 100.0)
-        except (TypeError, ValueError):
-            pass
+    try:
+        data = pytesseract.image_to_data(gray, lang=lang_arg, output_type=pytesseract.Output.DICT)
+        confs = []
+        for conf in data.get("conf", []):
+            try:
+                c = float(conf)
+                if c >= 0:
+                    confs.append(c / 100.0)
+            except (TypeError, ValueError):
+                pass
+        raw_text = pytesseract.image_to_string(gray, lang=lang_arg)
+    except Exception as exc:  # noqa: BLE001
+        return (
+            "",
+            0.0,
+            f"OCR execution failed cleanly ({type(exc).__name__}). Use manual page correction or install missing tessdata packs.",
+        )
 
-    raw_text = pytesseract.image_to_string(gray, lang=lang_arg)
     avg_conf = round(sum(confs) / len(confs), 3) if confs else (0.5 if raw_text.strip() else 0.0)
     if avg_conf < 0.65:
         warnings.append(
             f"OCR extraction confidence is low ({avg_conf:.0%}). Please preview and correct extracted page text before generating study guides."
         )
-    return normalize_text(raw_text), avg_conf, (" ".join(warnings) if warnings else None)
+    return raw_text, avg_conf, (" ".join(warnings) if warnings else None)
 
 
 def _extract_pages_from_file(
@@ -131,7 +150,8 @@ def _extract_pages_from_file(
             if len(doc) == 0:
                 raise HTTPException(status_code=422, detail="Uploaded PDF contains zero pages.")
             for idx, page in enumerate(doc, start=1):
-                extracted = normalize_text(page.get_text("text"))
+                raw_page_text = page.get_text("text") or ""
+                extracted = normalize_text(raw_page_text)
                 ocr_applied = False
                 conf = 0.98
                 if len(extracted) < 30:
@@ -139,19 +159,20 @@ def _extract_pages_from_file(
                     is_scanned = True
                     pix = page.get_pixmap(dpi=200)
                     img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-                    ocr_text, ocr_conf, ocr_warn = _run_ocr_on_image(img, preferred_lang)
+                    raw_ocr, ocr_conf, ocr_warn = _run_ocr_on_image(img, preferred_lang)
+                    raw_page_text = raw_ocr
                     ocr_used = True
                     ocr_applied = True
                     conf = ocr_conf
                     if ocr_warn and ocr_warn not in warnings:
                         warnings.append(ocr_warn)
-                    extracted = ocr_text
+                    extracted = normalize_text(raw_ocr)
                 current_chapter = _detect_chapter_heading(extracted, current_chapter)
                 pages.append(
                     {
                         "page_number": idx,
                         "chapter_title": current_chapter,
-                        "raw_text": extracted,
+                        "raw_text": raw_page_text,
                         "cleaned_text": extracted,
                         "extraction_confidence": conf,
                         "ocr_applied": ocr_applied,
@@ -277,15 +298,15 @@ def _extract_pages_from_file(
         is_scanned = True
         ocr_used = True
         with Image.open(file_path) as img:
-            ocr_text, ocr_conf, ocr_warn = _run_ocr_on_image(img, preferred_lang)
+            raw_ocr, ocr_conf, ocr_warn = _run_ocr_on_image(img, preferred_lang)
         if ocr_warn:
             warnings.append(ocr_warn)
         pages.append(
             {
                 "page_number": 1,
                 "chapter_title": "Uploaded Image Page 1",
-                "raw_text": ocr_text,
-                "cleaned_text": ocr_text,
+                "raw_text": raw_ocr,
+                "cleaned_text": normalize_text(raw_ocr),
                 "extraction_confidence": ocr_conf,
                 "ocr_applied": True,
             }

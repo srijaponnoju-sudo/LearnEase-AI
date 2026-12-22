@@ -216,17 +216,25 @@ def retrieve_relevant_chunks(
         "should", "may", "might", "must", "have", "has", "had", "the", "a", "an", "in", "on", "at",
         "of", "to", "for", "from", "with", "by", "about", "into", "through", "between", "and", "or",
         "not", "this", "that", "these", "those", "there", "here", "please", "tell", "me", "explain",
-        "give", "exact", "name", "new",
+        "give", "exact", "name", "new", "my", "say", "uploaded", "textbook", "document", "book",
+        "notes", "pdf", "file", "page", "chapter", "sample", "demo",
         "ఏమిటి", "ఎలా", "ఎక్కడ", "ఎప్పుడు", "ఎందుకు", "గురించి", "వివరించండి", "చెప్పండి", "ఉన్న", "పేరు",
         "क्या", "कैसे", "कहाँ", "कब", "क्यों", "बताएं", "बारे", "में", "है", "हैं", "और",
     }
     meaningful_query_tokens = {t for t in query_token_set if t not in stop_words and len(t) >= 3}
     meaningful_overlap = len(meaningful_query_tokens & best_tokens)
+    overlap_ratio = meaningful_overlap / max(1, len(meaningful_query_tokens))
 
-    # Abstain when neither semantic similarity nor meaningful term/concept overlap supports the question
-    sufficient = (
-        (meaningful_overlap >= 1 and (best.dense_score >= 0.22 or best.bm25_score >= 0.85))
-        or (meaningful_overlap >= 2 and best.dense_score >= 0.14)
-        or (best.dense_score >= 0.45)
-    )
+    # Abstain when neither semantic similarity nor meaningful multi-term concept overlap supports the question
+    if len(meaningful_query_tokens) >= 4:
+        sufficient = (
+            (meaningful_overlap >= 2 and (best.dense_score >= 0.16 or best.bm25_score >= 0.85))
+            or (overlap_ratio >= 0.5 and meaningful_overlap >= 1)
+            or (best.dense_score >= 0.45)
+        )
+    else:
+        sufficient = (
+            (meaningful_overlap >= 1 and (best.dense_score >= 0.22 or best.bm25_score >= 0.85))
+            or (best.dense_score >= 0.45)
+        )
     return top_hits, sufficient

@@ -29,6 +29,11 @@ def get_tutor_ai_status(current_user: User = Depends(get_current_user)) -> dict:
     return ai_manager.status()
 
 
+@router.post("/tutor/status/check")
+async def check_tutor_ai_health(current_user: User = Depends(get_current_user)) -> dict:
+    return await ai_manager.check_health()
+
+
 @router.post("/tutor/ask", response_model=TutorAnswerResponse)
 @limiter.limit("30/minute")
 async def ask_tutor(
@@ -67,6 +72,7 @@ def list_sessions(current_user: User = Depends(get_current_user), db: Session = 
                     "abstained": m.abstained,
                     "helpful_feedback": m.helpful_feedback,
                     "breakdown": json.loads(m.explanation_breakdown_json) if m.explanation_breakdown_json else None,
+                    "metadata": json.loads(m.metadata_json) if m.metadata_json else None,
                     "citations": [
                         {
                             "document_id": c.document_id,

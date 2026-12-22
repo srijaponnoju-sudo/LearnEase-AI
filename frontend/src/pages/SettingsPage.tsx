@@ -20,22 +20,88 @@ export const SettingsPage: React.FC = () => {
   const [topicsDraft, setTopicsDraft] = useState('');
   const [aiStatus, setAiStatus] = useState<{
     active_mode: string;
+    operating_mode?: string;
+    preferred_provider?: string;
+    fallback_provider?: string;
+    configuration_hint?: string;
+    last_error?: string | null;
     configured_providers: Record<string, boolean>;
+    models?: Record<string, string>;
+    provider_checks?: Array<{ provider: string; model: string; configured: boolean; healthy: boolean; note: string }>;
   } | null>(null);
+  const [memories, setMemories] = useState<Array<{
+    id: number;
+    memory_type: string;
+    subject: string | null;
+    topic: string | null;
+    memory_key: string;
+    memory_value: string;
+    confidence: number;
+  }>>([]);
+  const [editingMemId, setEditingMemId] = useState<number | null>(null);
+  const [editingMemVal, setEditingMemVal] = useState('');
+  const [checkingHealth, setCheckingHealth] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const loadMemories = async () => {
+    try {
+      const list = await apiRequest<typeof memories>('/agent/memory');
+      setMemories(list);
+    } catch {
+      setMemories([]);
+    }
+  };
 
   useEffect(() => {
     Promise.all([
       apiRequest<LearnerProfile>('/profile'),
-      apiRequest<{ active_mode: string; configured_providers: Record<string, boolean> }>('/tutor/status'),
+      apiRequest<NonNullable<typeof aiStatus>>('/tutor/status'),
+      apiRequest<typeof memories>('/agent/memory').catch(() => []),
     ])
-      .then(([p, s]) => {
+      .then(([p, s, m]) => {
         setProfile(p);
         setTopicsDraft((p.topics_of_interest || []).join(', '));
         setAiStatus(s);
+        setMemories(m);
       })
       .catch(() => undefined);
   }, []);
+
+  const checkProviderHealth = async () => {
+    setCheckingHealth(true);
+    try {
+      const res = await apiRequest<NonNullable<typeof aiStatus>>('/tutor/status/check', { method: 'POST' });
+      setAiStatus(res);
+      notify('Provider health check complete.', 'info');
+    } catch {
+      notify('Health check could not reach backend.', 'error');
+    } finally {
+      setCheckingHealth(false);
+    }
+  };
+
+  const handleSaveMemory = async (memId: number) => {
+    if (!editingMemVal.trim()) return;
+    await apiRequest(`/agent/memory/${memId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ memory_value: editingMemVal.trim() }),
+    });
+    setEditingMemId(null);
+    await loadMemories();
+    notify('Learning memory updated.', 'success');
+  };
+
+  const handleDeleteMemory = async (memId: number) => {
+    await apiRequest(`/agent/memory/${memId}`, { method: 'DELETE' });
+    await loadMemories();
+    notify('Learning memory deleted.', 'info');
+  };
+
+  const handleClearMemories = async () => {
+    await apiRequest('/agent/memory', { method: 'DELETE' });
+    await loadMemories();
+    notify('All stored learning memory cleared.', 'info');
+  };
 
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,16 +166,47 @@ export const SettingsPage: React.FC = () => {
       </div>
 
       {aiStatus && (
-        <section className="card-surface p-5 space-y-2 text-sm">
-          <h2 className="font-bold">AI Provider Status</h2>
-          <div>
-            Active Mode:{' '}
-            <strong className="uppercase">{aiStatus.active_mode.replace('_', ' ')}</strong>
+        <section className="card-surface p-5 space-y-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold">AI Provider Status</h2>
+            <button
+              type="button"
+              disabled={checkingHealth}
+              onClick={() => void checkProviderHealth()}
+              className="px-3 py-1.5 rounded-lg border border-[var(--color-border)] text-xs font-semibold hover:bg-surface-muted disabled:opacity-50"
+            >
+              {checkingHealth ? 'Checking...' : 'Run Health Check'}
+            </button>
           </div>
-          <div className="text-xs text-ink-secondary">
-            Gemini key configured: {aiStatus.configured_providers.gemini ? 'Yes' : 'No (using deterministic fallback)'} · Groq key configured:{' '}
-            {aiStatus.configured_providers.groq ? 'Yes' : 'No'}
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Operating Mode:</span>
+            <strong className="uppercase px-2.5 py-0.5 rounded-full tint-blue text-xs">
+              {(aiStatus.operating_mode || aiStatus.active_mode).replace(/_/g, ' ')}
+            </strong>
           </div>
+          <div className="grid sm:grid-cols-2 gap-2 text-xs text-ink-secondary">
+            {Object.entries(aiStatus.configured_providers).map(([name, ok]) => (
+              <div key={name} className="p-2 rounded-lg bg-surface-muted border border-[var(--color-border)]">
+                <strong className="text-ink-main">{name}:</strong> {ok ? 'Configured' : 'Not configured'}{' '}
+                {aiStatus.models?.[name] ? `(${aiStatus.models[name]})` : ''}
+              </div>
+            ))}
+          </div>
+          {aiStatus.configuration_hint && (
+            <p className="text-xs text-ink-secondary">{aiStatus.configuration_hint}</p>
+          )}
+          {aiStatus.provider_checks && (
+            <div className="space-y-1 text-xs pt-2 border-t border-[var(--color-border)]">
+              {aiStatus.provider_checks.map((pc) => (
+                <div key={pc.provider} className="flex justify-between">
+                  <span>{pc.provider} ({pc.model})</span>
+                  <span className={pc.healthy ? 'text-status-success font-semibold' : 'text-ink-secondary'}>
+                    {pc.note}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -364,6 +461,79 @@ export const SettingsPage: React.FC = () => {
           </button>
         </form>
       )}
+
+      {/* Stored Learning Memory Manager */}
+      <section className="card-surface p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold text-base">Persistent Learning Memory ({memories.length})</h2>
+            <p className="text-xs text-ink-secondary">
+              Structured goals and topic progress remembered across sessions — inspect, edit, or delete anytime.
+            </p>
+          </div>
+          {memories.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void handleClearMemories()}
+              className="px-3 py-1.5 rounded-lg border border-status-error text-status-error text-xs font-semibold"
+            >
+              Clear All Memory
+            </button>
+          )}
+        </div>
+        {memories.length === 0 ? (
+          <p className="text-xs text-ink-secondary">No long-term learning memory items stored yet.</p>
+        ) : (
+          <div className="space-y-2">
+            {memories.map((m) => (
+              <div key={m.id} className="p-3 rounded-xl border border-[var(--color-border)] bg-surface-muted/40 text-xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold">
+                    [{m.memory_type}] {m.topic || m.memory_key}
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingMemId(m.id);
+                        setEditingMemVal(m.memory_value);
+                      }}
+                      className="text-brand-blue hover:underline font-semibold"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteMemory(m.id)}
+                      className="text-status-error hover:underline font-semibold"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+                {editingMemId === m.id ? (
+                  <div className="flex gap-2">
+                    <input
+                      value={editingMemVal}
+                      onChange={(e) => setEditingMemVal(e.target.value)}
+                      className="flex-1 px-2 py-1 rounded border text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleSaveMemory(m.id)}
+                      className="px-2.5 py-1 rounded bg-brand-blue text-white font-semibold"
+                    >
+                      Save
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-ink-secondary">{m.memory_value}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Personal Data Deletion */}
       <section className="card-surface p-5 border border-status-error/50 space-y-3">

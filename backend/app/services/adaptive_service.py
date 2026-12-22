@@ -26,6 +26,38 @@ MASTERY_WEIGHTS = {
 }
 
 
+def compute_mastery_confidence(tm: TopicMastery) -> float:
+    """Compute [0.0, 1.0] confidence in the topic mastery estimate based on evidence volume & diversity."""
+    attempt_signal = min(1.0, tm.attempt_count / 6.0)
+    explanation_signal = 0.2 if tm.explanation_score > 0 else 0.0
+    application_signal = 0.15 if tm.application_score > 0 else 0.0
+    return round(min(1.0, 0.65 * attempt_signal + explanation_signal + application_signal), 4)
+
+
+def derive_topic_knowledge_level(tm: TopicMastery) -> str:
+    """Estimate demonstrated topic-specific level independently of onboarding preference."""
+    if tm.attempt_count == 0 and tm.explanation_score <= 0:
+        return "start_from_zero"
+    if tm.estimated_mastery >= 0.88 and tm.attempt_count >= 5 and tm.explanation_score >= 0.75:
+        return "expert"
+    if tm.estimated_mastery >= 0.75 and tm.attempt_count >= 3:
+        return "advanced"
+    if tm.estimated_mastery >= 0.45 and tm.attempt_count >= 2:
+        return "intermediate"
+    if tm.estimated_mastery >= 0.18:
+        return "beginner"
+    return "start_from_zero"
+
+
+def build_mastery_evidence_summary(tm: TopicMastery) -> str:
+    """Human-readable explanation of why this topic level/difficulty is recommended."""
+    return (
+        f"Based on {tm.attempt_count} assessed question(s) ({tm.correct_count} correct), "
+        f"Teach-Back explanation score {tm.explanation_score:.0%}, "
+        f"retention {tm.retention_score:.0%}, and confidence {tm.mastery_confidence:.0%}."
+    )
+
+
 def compute_mastery_estimate(tm: TopicMastery) -> float:
     """Compute normalized [0.0, 1.0] mastery estimate using transparent weighted components."""
     raw = (
@@ -112,9 +144,13 @@ def update_mastery_from_assessment(
 
     tm.difficulty_level = compute_next_difficulty(tm.difficulty_level, score_ratio)
     tm.estimated_mastery = compute_mastery_estimate(tm)
+    tm.mastery_confidence = compute_mastery_confidence(tm)
+    tm.knowledge_level = derive_topic_knowledge_level(tm)
+    tm.evidence_summary = build_mastery_evidence_summary(tm)
     tm.shuhari_stage = compute_shuhari_stage(tm)
 
     now = datetime.now(timezone.utc)
+    tm.last_assessed_at = now
     tm.last_reviewed_at = now
     days = compute_next_revision_days(tm.estimated_mastery, tm.attempt_count, score_ratio)
     tm.next_revision_at = now + timedelta(days=days)

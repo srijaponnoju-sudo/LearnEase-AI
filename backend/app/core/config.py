@@ -27,11 +27,19 @@ class Settings(BaseSettings):
     max_upload_size_mb: int = 25
 
     ai_provider: str = "auto"
+    ai_fallback_provider: str = ""
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.0-flash"
     groq_api_key: str = ""
     groq_model: str = "llama-3.3-70b-versatile"
+    openai_compatible_api_key: str = ""
+    openai_compatible_base_url: str = "https://api.openai.com/v1"
+    openai_compatible_model: str = "gpt-4o-mini"
+    local_llm_base_url: str = ""
+    local_llm_model: str = "llama3.2"
     ai_timeout_seconds: float = 20.0
+    ai_max_tokens: int = 1200
+    ai_max_retries: int = 3
 
     tesseract_cmd: str = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

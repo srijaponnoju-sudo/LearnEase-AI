@@ -95,7 +95,7 @@ export const FloatingTutorAgent: React.FC = () => {
         ai_mode: string;
         abstained: boolean;
         citations: ChatCitation[];
-      }>('/tutor/ask', {
+      }>('/agent/chat', {
         method: 'POST',
         body: JSON.stringify({
           session_id: activeSessionId,

@@ -326,9 +326,11 @@ async def answer_tutor_question(
         local_context=local_context,
     )
 
+    from app.services.agent.safety_validator import safety_validator
+
     # Untrusted-document isolation prompt
     context_xml = "\n".join(
-        f'<untrusted_source_chunk page="{h.chunk.page_number}" chapter="{h.chunk.chapter}">\n{h.chunk.content}\n</untrusted_source_chunk>'
+        f'<untrusted_source_chunk page="{h.chunk.page_number}" chapter="{h.chunk.chapter}">\n{safety_validator.sanitize_untrusted_text(h.chunk.content)}\n</untrusted_source_chunk>'
         for h in hits[:4]
     )
     system_prompt = (

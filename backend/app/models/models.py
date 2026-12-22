@@ -227,6 +227,7 @@ class ChatMessage(Base):
     abstained: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     helpful_feedback: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     explanation_breakdown_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    metadata_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     session: Mapped["LearningSession"] = relationship(back_populates="messages")
@@ -308,8 +309,12 @@ class TopicMastery(Base):
     application_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     consistency_score: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     estimated_mastery: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    mastery_confidence: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    knowledge_level: Mapped[str] = mapped_column(String(30), default="beginner", nullable=False)
+    evidence_summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     shuhari_stage: Mapped[str] = mapped_column(String(10), default="shu", nullable=False)
     kanban_status: Mapped[str] = mapped_column(String(20), default="to_learn", nullable=False)
+    last_assessed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     last_reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     next_revision_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
@@ -568,6 +573,47 @@ class SyncEvent(Base):
     event_type: Mapped[str] = mapped_column(String(60), nullable=False)
     payload_json: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="applied", nullable=False)
+
+
+class LearnerMemoryItem(Base):
+    """Structured long-term learning memory (distinct from raw chat history)."""
+
+    __tablename__ = "learner_memory_items"
+    __table_args__ = (UniqueConstraint("user_id", "memory_key", name="uq_memory_user_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    memory_type: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    subject: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    topic: Mapped[Optional[str]] = mapped_column(String(150), nullable=True, index=True)
+    memory_key: Mapped[str] = mapped_column(String(180), nullable=False)
+    memory_value: Mapped[str] = mapped_column(Text, nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, default=0.5, nullable=False)
+    source_ref: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class AgentActionLog(Base):
+    """Safe, secret-free observability log for LearningAgent intent routing and tool calls."""
+
+    __tablename__ = "agent_action_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    session_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("learning_sessions.id", ondelete="SET NULL"), nullable=True
+    )
+    intent: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    subject: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    topic: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    selected_tools_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    provider_mode: Mapped[str] = mapped_column(String(40), default="deterministic_development", nullable=False)
+    ai_mode: Mapped[str] = mapped_column(String(30), default="deterministic_fallback", nullable=False)
+    latency_ms: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 

@@ -28,6 +28,15 @@ export const IntelligencePage: React.FC = () => {
   const { notify, t } = useApp();
   const [nodes, setNodes] = useState<GraphNode[]>([]);
   const [formulaNote, setFormulaNote] = useState('');
+  const [topicRecords, setTopicRecords] = useState<Array<{
+    topic: string;
+    subject: string;
+    estimated_mastery: number;
+    mastery_confidence?: number;
+    knowledge_level?: string;
+    evidence_summary?: string | null;
+    attempt_count: number;
+  }>>([]);
   const [misconceptions, setMisconceptions] = useState<Misconception[]>([]);
   const [selectedSubject, setSelectedSubject] = useState('All');
 
@@ -36,11 +45,12 @@ export const IntelligencePage: React.FC = () => {
       const [kg, mc, mast] = await Promise.all([
         apiRequest<{ nodes: GraphNode[] }>('/learning/knowledge-graph'),
         apiRequest<Misconception[]>('/learning/misconceptions'),
-        apiRequest<{ formula_explanation: string }>('/mastery'),
+        apiRequest<{ formula_explanation: string; topics?: typeof topicRecords }>('/mastery'),
       ]);
       setNodes(kg.nodes);
       setMisconceptions(mc);
       setFormulaNote(mast.formula_explanation);
+      setTopicRecords(mast.topics || []);
     } catch {
       notify('Unable to load learning intelligence online.', 'warning');
     }
@@ -73,6 +83,32 @@ export const IntelligencePage: React.FC = () => {
           <Brain className="w-4 h-4 text-brand-teal shrink-0 mt-0.5" />
           <div>
             <strong className="text-ink-main">How Mastery Is Estimated:</strong> {formulaNote}
+          </div>
+        </section>
+      )}
+
+      {topicRecords.length > 0 && (
+        <section className="card-surface p-5 space-y-3">
+          <h2 className="font-bold text-base">Topic-Specific Knowledge & Confidence Estimates</h2>
+          <p className="text-xs text-ink-secondary">
+            These levels reflect actual assessed performance per topic and are stored independently of your onboarding comfort preference.
+          </p>
+          <div className="grid sm:grid-cols-2 gap-3 text-xs">
+            {topicRecords.map((tr) => (
+              <div key={`${tr.subject}-${tr.topic}`} className="p-3.5 rounded-xl border border-[var(--color-border)] bg-surface-muted/40 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-sm">{tr.topic}</span>
+                  <span className="px-2 py-0.5 rounded-full tint-teal font-semibold capitalize">
+                    {(tr.knowledge_level || 'beginner').replace('_', ' ')}
+                  </span>
+                </div>
+                <div className="text-ink-secondary">
+                  Est. Mastery: <strong>{Math.round(tr.estimated_mastery * 100)}%</strong> · Confidence:{' '}
+                  <strong>{Math.round((tr.mastery_confidence || 0) * 100)}%</strong> · Attempts: {tr.attempt_count}
+                </div>
+                {tr.evidence_summary && <p className="text-[11px] text-ink-secondary">{tr.evidence_summary}</p>}
+              </div>
+            ))}
           </div>
         </section>
       )}

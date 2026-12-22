@@ -11,6 +11,8 @@ import { DashboardPage } from '../pages/DashboardPage';
 import { LandingPage } from '../pages/LandingPage';
 import { OfflinePage } from '../pages/OfflinePage';
 import { OnboardingPage } from '../pages/OnboardingPage';
+import { SettingsPage } from '../pages/SettingsPage';
+import { TutorPage } from '../pages/TutorPage';
 
 describe('LearnEase AI Frontend Rehabilitation Tests', () => {
   beforeEach(() => {
@@ -283,5 +285,180 @@ describe('LearnEase AI Frontend Rehabilitation Tests', () => {
     const suggestionBtn = screen.getByRole('button', { name: /I want to learn Python programming\./i });
     fireEvent.click(suggestionBtn);
     expect(screen.getByLabelText(/What would you like to learn today\?/i)).toHaveValue('I want to learn Python programming.');
+  });
+
+  it('renders TutorPage Agent workspace with structured lesson, inline practice, provider badge, and retry on error', async () => {
+    let chatCalls = 0;
+    let sessionMessages: unknown[] = [];
+    vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/documents')) {
+        return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+      }
+      if (url.includes('/tutor/status')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ live_available: false, active_mode: 'deterministic_fallback', operating_mode: 'deterministic_development', configured_providers: {} }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/agent/resume')) {
+        return Promise.resolve(new Response(JSON.stringify({ has_history: false, resume_prompt: null }), { status: 200 }));
+      }
+      if (url.includes('/tutor/sessions')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify(
+              sessionMessages.length
+                ? [{ id: 10, title: 'Learn Python', document_id: null, document_title: null, subject: 'Computer Science', teaching_mode: 'patient', language: 'en', created_at: new Date().toISOString(), messages: sessionMessages }]
+                : [],
+            ),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/agent/chat') && init?.method === 'POST') {
+        chatCalls += 1;
+        if (chatCalls === 1) {
+          return Promise.resolve(new Response(JSON.stringify({ detail: 'Network glitch' }), { status: 500 }));
+        }
+        sessionMessages = [
+          { id: 1, role: 'user', content: 'Learn Python', language: 'en', ai_mode: 'deterministic_fallback', evidence_status: 'evidence_available', abstained: false, citations: [] },
+          {
+            id: 2,
+            role: 'assistant',
+            content: 'Structured Python lesson',
+            language: 'en',
+            ai_mode: 'deterministic_fallback',
+            evidence_status: 'ai_generated_example',
+            abstained: false,
+            citations: [],
+            metadata: {
+              intent: 'lesson_request',
+              subject: 'Computer Science',
+              topic: 'Python Programming',
+              provider_mode: 'deterministic_development',
+              grounding_source: 'general_knowledge',
+              structured_lesson: {
+                topic: 'Python Programming',
+                subject: 'Computer Science',
+                teaching_level: 'start_from_zero',
+                difficulty_reason: 'Starting from absolute basics.',
+                learning_objective: 'Write your first Python script.',
+                introduction: 'Beginner friendly language.',
+                prerequisites: ['Basic typing'],
+                concept_explanation: 'Variables store data cleanly.',
+                analogy: 'Labelled kitchen jar.',
+                step_by_step: ['Create variable', 'Print output'],
+                worked_examples: ['x = 5\nprint(x)'],
+                visual_representation: 'Input -> Logic -> Output',
+                summary: 'Variables & print basics.',
+                next_recommended_lesson: 'Python Lists & Loops',
+              },
+              practice_questions: [
+                { question_id: 'py-q1', subject: 'Computer Science', topic: 'Python Programming', difficulty: 1, question_type: 'short_answer', question_text: 'What prints x=5?', options: [], expected_answer: '5', hint: 'Check value of x', explanation: 'Prints 5.' },
+              ],
+              tools_used: [{ tool_name: 'generate_lesson', status: 'success', duration_ms: 4, summary: 'ok' }],
+            },
+          },
+        ];
+        return Promise.resolve(new Response(JSON.stringify({ session_id: 10 }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 401 }));
+    });
+
+    render(
+      <AppProvider>
+        <MemoryRouter>
+          <TutorPage />
+        </MemoryRouter>
+      </AppProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText(/Deterministic Dev Mode/i)).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText(/What would you like to learn today\?/i), { target: { value: 'Learn Python' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Send$/i }));
+    });
+
+    // First attempt fails -> honest error + Retry button
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+    });
+
+    // Retry succeeds -> renders structured lesson card, tools badge & inline practice check
+    await waitFor(() => expect(screen.getByRole('heading', { name: /Python Programming/i })).toBeInTheDocument());
+    expect(screen.getByText(/Write your first Python script\./i)).toBeInTheDocument();
+    expect(screen.getByText(/Quick Knowledge Check/i)).toBeInTheDocument();
+    expect(screen.getByText(/generate_lesson/i)).toBeInTheDocument();
+  });
+
+  it('renders SettingsPage AI operating mode, health check, and persistent learning memory manager', async () => {
+    vi.spyOn(window, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/profile')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              preferred_name: 'Srija',
+              preferred_language: 'te',
+              additional_languages: ['en'],
+              learner_identity: 'self_directed',
+              education_level_id: null,
+              education_level: null,
+              subject_goal: 'Python',
+              topics_of_interest: ['Python'],
+              reading_complexity: 'beginner',
+              learning_pace: 'moderate',
+              knowledge_level: 'start_from_zero',
+              teaching_preferences: ['simple_explanations'],
+              daily_study_minutes: 30,
+              local_context_preference: 'everyday_life',
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/tutor/status')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              active_mode: 'deterministic_fallback',
+              operating_mode: 'deterministic_development',
+              configured_providers: { gemini: false, groq: false, openai_compatible: false, local_llm: false },
+              models: { gemini: 'gemini-2.0-flash' },
+              configuration_hint: 'Set an API key in .env for live AI.',
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/agent/memory')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              { id: 1, memory_type: 'goal', subject: 'Computer Science', topic: 'Python', memory_key: 'goal:py', memory_value: 'Learn Python from zero', confidence: 0.8 },
+            ]),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 401 }));
+    });
+
+    render(
+      <AppProvider>
+        <MemoryRouter>
+          <SettingsPage />
+        </MemoryRouter>
+      </AppProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText(/deterministic development/i)).toBeInTheDocument());
+    expect(screen.getByText(/Run Health Check/i)).toBeInTheDocument();
+    expect(screen.getByText(/Persistent Learning Memory \(1\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Learn Python from zero/i)).toBeInTheDocument();
   });
 });

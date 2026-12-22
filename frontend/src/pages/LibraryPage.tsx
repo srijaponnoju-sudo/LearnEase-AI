@@ -259,14 +259,19 @@ export const LibraryPage: React.FC = () => {
 
       {/* Honest OCR Capability Notice */}
       {ocrCaps && (!ocrCaps.supports_telugu || !ocrCaps.supports_hindi) && (
-        <div className="card-surface p-4 border-l-4 border-l-status-warning flex items-start gap-3 text-sm">
+        <div className="card-surface p-4 border-l-4 border-l-status-warning flex items-start gap-3 text-xs sm:text-sm">
           <AlertTriangle className="w-5 h-5 text-status-warning shrink-0 mt-0.5" />
-          <div>
-            <strong>OCR Language Pack Notice:</strong> Local Tesseract has{' '}
-            <code>{ocrCaps.installed_languages.join(', ') || 'none'}</code> installed.{' '}
-            {!ocrCaps.supports_telugu && 'Telugu (tel) '}
-            {!ocrCaps.supports_hindi && 'Hindi (hin) '}
-            OCR pack is not installed locally — digital PDF/DOCX/PPTX Telugu & Hindi text extract accurately, while scanned Telugu/Hindi images trigger a quality warning with manual correction tools.
+          <div className="space-y-1">
+            <div>
+              <strong>OCR Language Pack Notice:</strong> Local Tesseract has{' '}
+              <code>{ocrCaps.installed_languages.join(', ') || 'none'}</code> installed.{' '}
+              {!ocrCaps.supports_telugu && 'Telugu (tel) '}
+              {!ocrCaps.supports_hindi && 'Hindi (hin) '}
+              pack is not installed locally — digital PDF/DOCX/PPTX Telugu & Hindi text extract accurately, while scanned Telugu/Hindi images trigger a quality warning with manual correction tools.
+            </div>
+            <div className="text-[11px] text-ink-secondary">
+              Optional install: place <code>tel.traineddata</code> and <code>hin.traineddata</code> in Tesseract <code>tessdata/</code> (Windows) or run <code>sudo apt-get install tesseract-ocr-tel tesseract-ocr-hin</code> (Linux).
+            </div>
           </div>
         </div>
       )}

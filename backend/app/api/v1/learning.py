@@ -214,8 +214,12 @@ def get_mastery_overview(current_user: User = Depends(get_current_user), db: Ses
                 "application_score": t.application_score,
                 "consistency_score": t.consistency_score,
                 "estimated_mastery": t.estimated_mastery,
+                "mastery_confidence": t.mastery_confidence,
+                "knowledge_level": t.knowledge_level,
+                "evidence_summary": t.evidence_summary,
                 "shuhari_stage": t.shuhari_stage,
                 "kanban_status": t.kanban_status,
+                "last_assessed_at": t.last_assessed_at.isoformat() if t.last_assessed_at else None,
                 "next_revision_at": t.next_revision_at.isoformat() if t.next_revision_at else None,
             }
             for t in rows

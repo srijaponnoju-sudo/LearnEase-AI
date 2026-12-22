@@ -445,12 +445,23 @@ async def evaluate_teach_back(
     db.add(attempt)
 
     # Update TopicMastery explanation component
-    from app.services.adaptive_service import compute_mastery_estimate, compute_shuhari_stage, get_or_create_topic_mastery
+    from app.services.adaptive_service import (
+        build_mastery_evidence_summary,
+        compute_mastery_confidence,
+        compute_mastery_estimate,
+        compute_shuhari_stage,
+        derive_topic_knowledge_level,
+        get_or_create_topic_mastery,
+    )
     from app.services.engagement_service import award_xp_and_badges
 
     tm = get_or_create_topic_mastery(db, user_id=user_id, subject=payload.subject, topic=payload.topic)
     tm.explanation_score = round(overall_score / 100.0, 4)
     tm.estimated_mastery = compute_mastery_estimate(tm)
+    tm.mastery_confidence = compute_mastery_confidence(tm)
+    tm.knowledge_level = derive_topic_knowledge_level(tm)
+    tm.evidence_summary = build_mastery_evidence_summary(tm)
+    tm.last_assessed_at = datetime.now(timezone.utc)
     tm.shuhari_stage = compute_shuhari_stage(tm)
 
     xp = 25 if overall_score >= 60 else 15
