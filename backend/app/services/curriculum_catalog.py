@@ -499,6 +499,100 @@ DISCIPLINE_SAMPLE_LESSONS: Dict[str, Dict[str, Any]] = {
             "Addition puts groups together: 4 mangoes + 3 mangoes = 7 mangoes."
         ),
     },
+    "Programming": {
+        "lesson_id": "curated-prog-java-arrays",
+        "subject_id": "programming_java_python",
+        "subject": "Programming",
+        "education_level_id": "btech",
+        "chapter_title": "Chapter 2: Arrays & Zero-Based Indexing (Java & Python)",
+        "topic": "Java Arrays",
+        "difficulty": 2,
+        "prerequisites": ["Variables and basic data types (int, String)", "Basic for loops"],
+        "learning_objective": "Declare, index (0 to n-1), and iterate over arrays safely without ArrayIndexOutOfBoundsException.",
+        "common_misconceptions": [
+            "Using index 1 for the first element instead of index 0.",
+            "Accessing arr[arr.length] instead of arr[arr.length - 1].",
+        ],
+        "source_type": "curated_sample",
+        "verification_status": "verified_curriculum",
+        "text": (
+            "Chapter 2: Arrays & Zero-Based Indexing (Curated Original Lesson)\n"
+            "An array stores a fixed-size sequence of elements of the same type in contiguous memory.\n"
+            "In Java: int[] marks = {75, 82, 91}; marks[0] is 75 and marks[2] is 91.\n"
+            "Because indexing starts at 0, the last valid index is always marks.length - 1.\n"
+            "Worked Example: To sum all elements, loop from i = 0 while i < marks.length and accumulate total += marks[i].\n"
+            "Common Mistake: Writing i <= marks.length causes ArrayIndexOutOfBoundsException at index 3."
+        ),
+    },
+    "English Grammar": {
+        "lesson_id": "curated-eng-grammar-1",
+        "subject_id": "english_grammar",
+        "subject": "English Grammar",
+        "education_level_id": "school_6_10",
+        "chapter_title": "Chapter 1: Subject-Verb Agreement & Tenses",
+        "topic": "English Grammar",
+        "difficulty": 1,
+        "prerequisites": ["Identifying nouns, pronouns, and action verbs"],
+        "learning_objective": "Match singular and plural subjects with the correct present/past verb forms.",
+        "common_misconceptions": [
+            "Adding -s to plural verbs (e.g., 'They goes' instead of 'They go').",
+            "Confusing auxiliary verbs 'does' vs 'do' with singular third-person subjects (he/she/it).",
+        ],
+        "source_type": "curated_sample",
+        "verification_status": "verified_curriculum",
+        "text": (
+            "Chapter 1: Subject-Verb Agreement & Simple Tenses (Curated Original Lesson)\n"
+            "Rule 1: A singular third-person subject (he, she, it, Ravi) takes a verb ending in -s/-es in the simple present: 'She reads daily.'\n"
+            "Rule 2: Plural subjects and 'I'/'you' take the base verb without -s: 'They read daily.'\n"
+            "Rule 3: In negative/question forms, use 'does' + base verb for singular ('Does he play?'), and 'do' + base verb for plural ('Do they play?')."
+        ),
+    },
+    "General Aptitude & Reasoning": {
+        "lesson_id": "curated-aptitude-1",
+        "subject_id": "aptitude_reasoning",
+        "subject": "General Aptitude & Reasoning",
+        "education_level_id": "intermediate",
+        "chapter_title": "Chapter 1: Percentages, Ratios & Time-Speed-Distance",
+        "topic": "Quantitative Aptitude & Reasoning",
+        "difficulty": 2,
+        "prerequisites": ["Fractions, decimals, and basic multiplication"],
+        "learning_objective": "Compute percentage change, successive discounts, and average speed using step-by-step ratios.",
+        "common_misconceptions": [
+            "Averaging +20% and -20% to 0% instead of applying each change to the updated base (100 -> 120 -> 96 = -4%).",
+            "Using arithmetic mean instead of harmonic mean for equal-distance round-trip average speed.",
+        ],
+        "source_type": "curated_sample",
+        "verification_status": "verified_curriculum",
+        "text": (
+            "Chapter 1: Quantitative Aptitude Foundations (Curated Original Lesson)\n"
+            "Percentage Change = ((New Value - Original Value) / Original Value) * 100.\n"
+            "Worked Example: If a Rs. 500 book gets a 10% discount, Discount = 0.10 * 500 = Rs. 50, Selling Price = Rs. 450.\n"
+            "Time-Speed-Distance: Speed = Distance / Time. For equal distances at speeds v1 and v2, Average Speed = (2 * v1 * v2) / (v1 + v2)."
+        ),
+    },
+    "Data Science & AI": {
+        "lesson_id": "curated-ds-ai-1",
+        "subject_id": "data_science_ai",
+        "subject": "Data Science & AI",
+        "education_level_id": "btech",
+        "chapter_title": "Chapter 1: Supervised Learning & Train/Test Evaluation",
+        "topic": "Machine Learning",
+        "difficulty": 3,
+        "prerequisites": ["Mean/variance basics", "Python functions and lists"],
+        "learning_objective": "Distinguish supervised vs unsupervised learning and explain why train/test splitting prevents overfitting.",
+        "common_misconceptions": [
+            "Evaluating model accuracy on the same training data it memorized.",
+            "Confusing classification (discrete labels) with regression (continuous numbers).",
+        ],
+        "source_type": "curated_sample",
+        "verification_status": "verified_curriculum",
+        "text": (
+            "Chapter 1: Supervised Learning & Generalization (Curated Original Lesson)\n"
+            "Machine Learning learns patterns from data instead of explicit if-else rules.\n"
+            "Supervised learning uses labeled pairs (X, y): Regression predicts numbers (house price), while Classification predicts categories (spam vs not spam).\n"
+            "Always split data into Training and Test sets so you measure generalization on unseen examples rather than memorization (overfitting)."
+        ),
+    },
 }
 
 
@@ -749,6 +843,76 @@ MULTI_FORMAT_QUESTION_BANK: List[Dict[str, Any]] = [
         "explanation": "NAND and NOR are functionally complete universal gates.",
         "source_page": 1,
     },
+    {
+        "question_id": "prog-java-arr-1",
+        "education_level_id": "btech",
+        "subject": "Programming",
+        "chapter": "Arrays & Zero-Based Indexing",
+        "topic": "Java Arrays",
+        "difficulty": 1,
+        "question_type": "mcq",
+        "question_text": "Given `int[] nums = {10, 20, 30, 40};`, what is the value of `nums[2]`?",
+        "options": ["10", "20", "30", "40"],
+        "expected_answer": "30",
+        "hint": "Array indexing in Java starts at 0: nums[0]=10, nums[1]=20...",
+        "explanation": "Index 0 is 10, index 1 is 20, so index 2 is 30.",
+        "source_page": 1,
+    },
+    {
+        "question_id": "eng-grammar-1",
+        "education_level_id": "school_6_10",
+        "subject": "English Grammar",
+        "chapter": "Subject-Verb Agreement & Tenses",
+        "topic": "English Grammar",
+        "difficulty": 1,
+        "question_type": "mcq",
+        "question_text": "Choose the grammatically correct sentence:",
+        "options": [
+            "She go to college every morning.",
+            "She goes to college every morning.",
+            "She going to college every morning.",
+            "She are going to college every morning.",
+        ],
+        "expected_answer": "She goes to college every morning.",
+        "hint": "Singular third-person subjects (he/she/it) take -s/-es in simple present tense.",
+        "explanation": "With singular subject 'She', the simple present verb is 'goes'.",
+        "source_page": 1,
+    },
+    {
+        "question_id": "apt-pct-1",
+        "education_level_id": "intermediate",
+        "subject": "General Aptitude & Reasoning",
+        "chapter": "Percentages & Ratios",
+        "topic": "Quantitative Aptitude & Reasoning",
+        "difficulty": 2,
+        "question_type": "numeric",
+        "question_text": "A price increases by 20% from Rs. 100 and then decreases by 20%. What is the final price (number only)?",
+        "options": [],
+        "expected_answer": "96",
+        "hint": "First +20% of 100 = 120. Then subtract 20% of 120 (not 100).",
+        "explanation": "100 -> 120; 20% of 120 is 24; 120 - 24 = 96.",
+        "source_page": 1,
+    },
+    {
+        "question_id": "ds-ai-1",
+        "education_level_id": "btech",
+        "subject": "Data Science & AI",
+        "chapter": "Supervised Learning & Evaluation",
+        "topic": "Machine Learning",
+        "difficulty": 2,
+        "question_type": "mcq",
+        "question_text": "Why do we evaluate a trained Machine Learning model on an unseen Test set?",
+        "options": [
+            "To measure how well it generalizes beyond memorized training data",
+            "To make the training dataset larger",
+            "To delete features automatically",
+            "To avoid writing Python code",
+        ],
+        "expected_answer": "To measure how well it generalizes beyond memorized training data",
+        "hint": "Training accuracy alone can hide overfitting.",
+        "explanation": "Evaluating on unseen test data detects overfitting and measures real generalization.",
+        "source_page": 1,
+    },
 ]
 
 
@@ -780,8 +944,11 @@ def get_lessons_for_selection(
         if selected_lower:
             subj_l = lesson["subject"].lower()
             if any(
-                s in subj_l
-                or subj_l in s
+                (subj_l == "programming" and (s == "programming" or "java" in s))
+                or (
+                    subj_l != "programming"
+                    and (s in subj_l or subj_l in s)
+                )
                 or (
                     subj_l == "computer science"
                     and any(

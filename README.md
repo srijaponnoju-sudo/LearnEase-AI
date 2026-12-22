@@ -74,7 +74,7 @@ npm --prefix frontend install
 Set-Location frontend
 npm run dev
 ```
-Open `http://localhost:5173` in Microsoft Edge. Press `Ctrl+C` in Terminal 2 to stop. See [docs/LOCAL_DEMO_GUIDE.md](docs/LOCAL_DEMO_GUIDE.md) for the complete step-by-step demo walkthrough.
+Open `http://localhost:5173` in Microsoft Edge. Press `Ctrl+C` in Terminal 2 to stop. See [docs/LOCAL_RUN_GUIDE.md](docs/LOCAL_RUN_GUIDE.md) and [docs/LOCAL_DEMO_GUIDE.md](docs/LOCAL_DEMO_GUIDE.md) for the complete VS Code setup and demo walkthrough.
 
 ### Troubleshooting (Windows)
 - **ExecutionPolicy error running `.ps1` scripts**: Use `powershell -ExecutionPolicy Bypass -File scripts\start_learnease.ps1`.

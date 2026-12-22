@@ -3,7 +3,7 @@
 Executed via `backend\.venv\Scripts\python.exe scripts\eval_comprehensive.py` against `tests/eval_comprehensive_suite.json`.
 
 - **Overall Automated Pass Rate**: `28/28` (`1.0`)
-- **Average General-Knowledge Agent Latency**: `67.04 ms`
+- **Average General-Knowledge Agent Latency**: `46.8 ms`
 
 | Category | Passed | Total |
 | :--- | :---: | :---: |

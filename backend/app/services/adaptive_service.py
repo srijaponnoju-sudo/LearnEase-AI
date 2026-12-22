@@ -325,6 +325,17 @@ def generate_smart_study_plan(
                     )
                 )
 
+    if not candidate_topics:
+        candidate_topics.append(
+            (
+                subject or "General",
+                subject or "Core Foundations",
+                "learn",
+                min(daily_minutes, 30),
+                f"Guided foundational session for {subject or 'your selected goal'}.",
+            )
+        )
+
     created: List[StudyPlanTask] = []
     for day_offset in range(min(7, max(1, len(candidate_topics)))):
         subj, top, ttype, mins, reason = candidate_topics[day_offset % len(candidate_topics)]

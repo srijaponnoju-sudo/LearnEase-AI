@@ -279,3 +279,12 @@ class ContentReportRequest(BaseModel):
     resource_type: str
     resource_id: int
     reason: str = Field(min_length=5, max_length=1000)
+
+
+class RoadmapRequest(BaseModel):
+    target_goal: str = Field(min_length=2, max_length=200)
+    target_subject: str = Field(default="Mathematics", min_length=2, max_length=120)
+    current_level: str = Field(default="beginner")
+    preferred_language: LanguageCode = "en"
+    daily_minutes: int = Field(default=30, ge=10, le=240)
+    target_weeks: int = Field(default=4, ge=1, le=24)

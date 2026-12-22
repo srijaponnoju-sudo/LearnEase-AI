@@ -299,6 +299,10 @@ class ResponseGenerator:
             "practical": f"**Real-World Link:** Notice where `{topic}` appears in everyday tools, measurements, or software.",
         }.get(mode, "")
         lines = [f"**{topic}** (`{plan.teaching_level.replace('_', ' ')}` · {mode} mode)", "", body]
+        if lang == "te":
+            lines.insert(0, f"**తెలుగు వివరణ ({topic}):** సాంకేతిక పదాలు ఇంగ్లీష్‌లో కూడా చూపించబడ్డాయి.\n")
+        elif lang == "hi":
+            lines.insert(0, f"**हिन्दी व्याख्या ({topic}):** प्रमुख तकनीकी शब्द अंग्रेजी में भी रखे गए हैं।\n")
         if mode_addon:
             lines.append(f"\n{mode_addon}")
         if analogy:

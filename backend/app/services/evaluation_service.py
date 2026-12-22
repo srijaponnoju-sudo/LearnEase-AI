@@ -120,6 +120,60 @@ MISCONCEPTION_RULES: Dict[str, Dict[str, Any]] = {
         ],
         "recommended_intervention": "Contrast reversible vs irreversible heat cycles in Teach-Back.",
     },
+    "Java Arrays": {
+        "category": "off_by_one_indexing",
+        "correct_explanation": "Java arrays are zero-indexed: valid indices run from 0 to arr.length - 1. Accessing arr[arr.length] throws ArrayIndexOutOfBoundsException.",
+        "comparison_points": [
+            "First element is arr[0]; third element is arr[2].",
+            "Loop condition should be i < arr.length (strictly less than).",
+        ],
+        "recommended_intervention": "Trace a 4-element array index-by-index on paper before running loops.",
+    },
+    "Newton's Laws of Motion": {
+        "category": "force_velocity_confusion",
+        "correct_explanation": "Net force causes acceleration (change in velocity), not velocity itself: F = m * a. An object with zero net force keeps constant velocity.",
+        "comparison_points": [
+            "1st Law (Inertia): Constant velocity when net F = 0.",
+            "2nd Law: F = m * a. 3rd Law: Action and reaction act on DIFFERENT bodies.",
+        ],
+        "recommended_intervention": "Draw free-body force diagrams and separate velocity from acceleration.",
+    },
+    "Atomic Structure": {
+        "category": "subatomic_charge_confusion",
+        "correct_explanation": "Protons (+1) and neutrons (0) sit in the dense nucleus; electrons (-1) orbit outside. Atomic number Z equals proton count.",
+        "comparison_points": [
+            "Mass number A = protons + neutrons.",
+            "Neutral atom has equal protons and electrons.",
+        ],
+        "recommended_intervention": "Build Bohr shell diagrams for Carbon (Z=6) and Oxygen (Z=8).",
+    },
+    "English Grammar": {
+        "category": "subject_verb_agreement_error",
+        "correct_explanation": "In simple present tense, singular third-person subjects (he, she, it) take -s/-es ('She goes'), while plural subjects take the base verb ('They go').",
+        "comparison_points": [
+            "Singular: He/She/It + verb-s (or 'does' + base verb).",
+            "Plural / I / You: base verb (or 'do' + base verb).",
+        ],
+        "recommended_intervention": "Practise 5 subject-verb agreement sentences aloud with he/she vs they.",
+    },
+    "Quantitative Aptitude & Reasoning": {
+        "category": "base_value_error",
+        "correct_explanation": "Successive percentage changes apply to the updated base: +20% turns 100 into 120, and -20% of 120 is 24, giving 96 (a net 4% decrease).",
+        "comparison_points": [
+            "Always recalculate the current base before applying the second percentage.",
+            "Formula shortcut for +x% and -x%: net change = -(x^2 / 100)%.",
+        ],
+        "recommended_intervention": "Solve 3 successive discount/markup problems writing intermediate totals.",
+    },
+    "Machine Learning": {
+        "category": "overfitting_evaluation_error",
+        "correct_explanation": "Evaluating on training data only measures memorization. Always evaluate on an unseen test split to verify generalization.",
+        "comparison_points": [
+            "Overfitting: High training accuracy, low test accuracy.",
+            "Generalization: Consistent accuracy on unseen validation/test data.",
+        ],
+        "recommended_intervention": "Compare train vs test accuracy on a sample train_test_split exercise.",
+    },
 }
 
 
@@ -135,16 +189,39 @@ def _classify_mistake(topic: str, question_text: str, student_answer: str, expec
             recommended_intervention=rule["recommended_intervention"],
         )
 
+    low_topic = topic.lower()
+    if any(k in low_topic for k in ("python", "java", "array", "recursion", "stack", "loop", "algorithm", "programming")):
+        cat = "programming_logic_trace_error"
+        hint_points = [
+            "Trace variable values line-by-line before choosing the output.",
+            "Check boundary conditions (0-based indexing, loop termination, base case).",
+        ]
+    elif any(k in low_topic for k in ("math", "equation", "calculus", "percent", "algebra", "aptitude")):
+        cat = "intermediate_step_error"
+        hint_points = [
+            "Write each intermediate arithmetic/algebra step explicitly.",
+            "Substitute your answer back into the original problem to verify.",
+        ]
+    elif any(k in low_topic for k in ("grammar", "english", "tense", "language")):
+        cat = "grammar_rule_mismatch"
+        hint_points = [
+            "Check whether the subject is singular or plural first.",
+            "Verify tense consistency (present, past, or future) across the sentence.",
+        ]
+    else:
+        cat = "conceptual_gap"
+        hint_points = [
+            "Distinguish the core definition from its real-world application.",
+            "Check units, conditions, and cause-and-effect direction.",
+        ]
+
     return MistakeAnalysisOut(
         topic=topic,
-        category="conceptual_gap",
+        category=cat,
         evidence=f"For '{question_text[:90]}', learner answered '{student_answer}' instead of '{expected_answer}'.",
-        correct_explanation=f"The verified concept states: {expected_answer}.",
-        comparison_points=[
-            f"Selected answer: {student_answer}",
-            f"Verified concept: {expected_answer}",
-        ],
-        recommended_intervention=f"Revisit the source section for {topic} and retry 2 foundational questions.",
+        correct_explanation=f"Expected '{expected_answer}'. Review the core principle for {topic} and work through one simpler example first.",
+        comparison_points=hint_points,
+        recommended_intervention=f"Ask the AI Tutor for a simpler step-by-step example on {topic}, then try one more check question.",
     )
 
 

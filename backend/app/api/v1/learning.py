@@ -25,6 +25,7 @@ from app.schemas.learning import (
     DescriptiveEvalResponse,
     HanseiRequest,
     KanbanUpdateRequest,
+    RoadmapRequest,
     StudyPlanRequest,
     TeachBackRequest,
     TeachBackResponse,
@@ -81,6 +82,10 @@ def get_curriculum_subject_detail(stage_id: str = "", subject: str = "") -> dict
                 "title": ls["topic"],
                 "subject": ls["subject"],
                 "difficulty": ls.get("difficulty", "beginner"),
+                "prerequisites": ls.get("prerequisites") or [f"Foundational concepts of {ls['subject']}"],
+                "common_misconceptions": ls.get("common_misconceptions") or [
+                    f"Skipping step-by-step reasoning in {ls['topic']}"
+                ],
                 "learning_objective": ls.get("learning_objective", ""),
                 "summary": ls.get("summary", ""),
                 "source_type": ls.get("source_type", "curated_sample"),
@@ -363,6 +368,79 @@ def get_study_plan(current_user: User = Depends(get_current_user), db: Session =
     ]
 
 
+@router.post("/learning/roadmap")
+def generate_personalized_roadmap(
+    payload: RoadmapRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Build or adjust an evidence-grounded learning roadmap persisted via StudyPlanTask and LearnerProfile."""
+    if current_user.learner_profile:
+        current_user.learner_profile.subject_goal = payload.target_goal
+        current_user.learner_profile.daily_study_minutes = payload.daily_minutes
+        current_user.learner_profile.preferred_language = payload.preferred_language
+        current_user.learner_profile.knowledge_level = payload.current_level
+
+    tasks = generate_smart_study_plan(
+        db,
+        user_id=current_user.id,
+        subject=payload.target_subject,
+        exam_date=None,
+        daily_minutes=payload.daily_minutes,
+    )
+    masteries = db.scalars(
+        select(TopicMastery).where(TopicMastery.user_id == current_user.id)
+    ).all()
+    weak_topics = [m.topic for m in masteries if m.estimated_mastery < 0.55]
+    completed_topics = [m.topic for m in masteries if m.estimated_mastery >= 0.70]
+    from app.services.knowledge_graph import get_prerequisites
+
+    prereqs = get_prerequisites(payload.target_subject)
+    milestones = [
+        {
+            "phase": "Understand & Diagnose",
+            "detail": f"Check prerequisites and complete a baseline quiz for {payload.target_subject}.",
+            "checkpoint": "Diagnostic quiz + prerequisite review",
+        },
+        {
+            "phase": "Learn & Practise",
+            "detail": f"Study core concepts at {payload.current_level.replace('_', ' ')} level in {payload.preferred_language.upper()} ({payload.daily_minutes} mins/day).",
+            "checkpoint": "Structured AI Tutor lesson + 3–5 practice questions",
+        },
+        {
+            "phase": "Evaluate & Revise",
+            "detail": "Complete Teach-Back explanation and schedule spaced-repetition reviews for weak areas.",
+            "checkpoint": "Teach-Back >= 65% + SM-2 revision review",
+        },
+    ]
+    return {
+        "target_goal": payload.target_goal,
+        "target_subject": payload.target_subject,
+        "current_level": payload.current_level,
+        "preferred_language": payload.preferred_language,
+        "daily_minutes": payload.daily_minutes,
+        "target_weeks": payload.target_weeks,
+        "prerequisites": prereqs,
+        "milestones": milestones,
+        "daily_activities": [
+            {
+                "id": t.id,
+                "topic": t.topic,
+                "scheduled_date": t.scheduled_date,
+                "estimated_minutes": t.estimated_minutes,
+                "reason": t.reason,
+            }
+            for t in tasks
+        ],
+        "progress_evidence": {
+            "weak_topics": weak_topics,
+            "completed_topics": completed_topics,
+            "total_tracked_topics": len(masteries),
+        },
+        "note": "Roadmap pacing adjusts automatically from your actual assessments and revision schedule; no exam outcome is guaranteed.",
+    }
+
+
 @router.post("/learning/study-plan/generate")
 def create_study_plan(
     payload: StudyPlanRequest,
@@ -389,6 +467,79 @@ def create_study_plan(
         }
         for t in tasks
     ]
+
+
+@router.post("/learning/roadmap")
+def generate_personalized_roadmap(
+    payload: RoadmapRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Build or adjust an evidence-grounded learning roadmap persisted via StudyPlanTask and LearnerProfile."""
+    if current_user.learner_profile:
+        current_user.learner_profile.subject_goal = payload.target_goal
+        current_user.learner_profile.daily_study_minutes = payload.daily_minutes
+        current_user.learner_profile.preferred_language = payload.preferred_language
+        current_user.learner_profile.knowledge_level = payload.current_level
+
+    tasks = generate_smart_study_plan(
+        db,
+        user_id=current_user.id,
+        subject=payload.target_subject,
+        exam_date=None,
+        daily_minutes=payload.daily_minutes,
+    )
+    masteries = db.scalars(
+        select(TopicMastery).where(TopicMastery.user_id == current_user.id)
+    ).all()
+    weak_topics = [m.topic for m in masteries if m.estimated_mastery < 0.55]
+    completed_topics = [m.topic for m in masteries if m.estimated_mastery >= 0.70]
+    from app.services.knowledge_graph import get_prerequisites
+
+    prereqs = get_prerequisites(payload.target_subject)
+    milestones = [
+        {
+            "phase": "Understand & Diagnose",
+            "detail": f"Check prerequisites and complete a baseline quiz for {payload.target_subject}.",
+            "checkpoint": "Diagnostic quiz + prerequisite review",
+        },
+        {
+            "phase": "Learn & Practise",
+            "detail": f"Study core concepts at {payload.current_level.replace('_', ' ')} level in {payload.preferred_language.upper()} ({payload.daily_minutes} mins/day).",
+            "checkpoint": "Structured AI Tutor lesson + 3–5 practice questions",
+        },
+        {
+            "phase": "Evaluate & Revise",
+            "detail": "Complete Teach-Back explanation and schedule spaced-repetition reviews for weak areas.",
+            "checkpoint": "Teach-Back >= 65% + SM-2 revision review",
+        },
+    ]
+    return {
+        "target_goal": payload.target_goal,
+        "target_subject": payload.target_subject,
+        "current_level": payload.current_level,
+        "preferred_language": payload.preferred_language,
+        "daily_minutes": payload.daily_minutes,
+        "target_weeks": payload.target_weeks,
+        "prerequisites": prereqs,
+        "milestones": milestones,
+        "daily_activities": [
+            {
+                "id": t.id,
+                "topic": t.topic,
+                "scheduled_date": t.scheduled_date,
+                "estimated_minutes": t.estimated_minutes,
+                "reason": t.reason,
+            }
+            for t in tasks
+        ],
+        "progress_evidence": {
+            "weak_topics": weak_topics,
+            "completed_topics": completed_topics,
+            "total_tracked_topics": len(masteries),
+        },
+        "note": "Roadmap pacing adjusts automatically from your actual assessments and revision schedule; no exam outcome is guaranteed.",
+    }
 
 
 @router.post("/learning/study-plan/reschedule")

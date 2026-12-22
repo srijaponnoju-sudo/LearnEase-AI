@@ -125,6 +125,13 @@ export const DashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [learnInput, setLearnInput] = useState(() => searchParams.get('welcomeTopic') || '');
   const [showPathwayExplorer, setShowPathwayExplorer] = useState(false);
+  const [roadmapGoal, setRoadmapGoal] = useState('');
+  const [roadmapSubject, setRoadmapSubject] = useState('Mathematics');
+  const [roadmapData, setRoadmapData] = useState<{
+    milestones: Array<{ phase: string; detail: string; checkpoint: string }>;
+    note: string;
+  } | null>(null);
+  const [savingRoadmap, setSavingRoadmap] = useState(false);
 
   const loadDashboard = async () => {
     setLoading(true);
@@ -493,6 +500,82 @@ export const DashboardPage: React.FC = () => {
                       : 'Complete a practice check to build confidence'}
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* Adjustable Goal Roadmap Form */}
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const goalText = (roadmapGoal.trim() || profile.subject_goal || `Master ${roadmapSubject}`).trim();
+                setSavingRoadmap(true);
+                try {
+                  const res = await apiRequest<{
+                    milestones: Array<{ phase: string; detail: string; checkpoint: string }>;
+                    note: string;
+                  }>('/learning/roadmap', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      target_goal: goalText,
+                      target_subject: roadmapSubject,
+                      current_level: profile.knowledge_level || 'beginner',
+                      preferred_language: profile.preferred_language || 'en',
+                      daily_minutes: Math.max(10, Math.min(240, profile.daily_study_minutes || 30)),
+                      target_weeks: 4,
+                    }),
+                  });
+                  setRoadmapData(res);
+                  notify('Personalised roadmap updated and saved to Revision Planner.', 'success');
+                } catch {
+                  notify('Could not generate roadmap right now.', 'error');
+                } finally {
+                  setSavingRoadmap(false);
+                }
+              }}
+              className="pt-2 border-t border-[var(--color-border)] flex flex-col sm:flex-row gap-2 items-stretch sm:items-center"
+            >
+              <input
+                aria-label="Roadmap learning goal"
+                value={roadmapGoal}
+                onChange={(e) => setRoadmapGoal(e.target.value)}
+                placeholder="Adjust goal (e.g., Master Java Arrays, Prepare for SSC)"
+                className="flex-1 px-3 py-1.5 rounded-lg border text-xs bg-surface-card"
+              />
+              <select
+                aria-label="Roadmap target subject"
+                value={roadmapSubject}
+                onChange={(e) => setRoadmapSubject(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border text-xs bg-surface-card"
+              >
+                <option value="Mathematics">Mathematics</option>
+                <option value="Programming">Programming</option>
+                <option value="Physics">Physics</option>
+                <option value="Chemistry">Chemistry</option>
+                <option value="English Grammar">English Grammar</option>
+                <option value="Data Science & AI">Data Science & AI</option>
+                <option value="General Aptitude & Reasoning">General Aptitude</option>
+              </select>
+              <button
+                type="submit"
+                disabled={savingRoadmap}
+                className="px-3.5 py-1.5 rounded-lg bg-brand-navy text-white dark:bg-brand-blue text-xs font-semibold shrink-0 disabled:opacity-50"
+              >
+                {savingRoadmap ? 'Updating...' : 'Update Roadmap'}
+              </button>
+            </form>
+
+            {roadmapData && (
+              <div className="space-y-2 pt-2 text-xs">
+                <div className="grid sm:grid-cols-3 gap-2">
+                  {roadmapData.milestones.map((m) => (
+                    <div key={m.phase} className="p-2.5 rounded-lg border border-[var(--color-border)] bg-surface-muted/30">
+                      <div className="font-bold text-brand-blue">{m.phase}</div>
+                      <div className="text-ink-secondary mt-0.5">{m.detail}</div>
+                      <div className="mt-1 font-semibold">Checkpoint: {m.checkpoint}</div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-[11px] text-ink-secondary">{roadmapData.note}</p>
               </div>
             )}
           </section>

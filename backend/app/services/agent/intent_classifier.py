@@ -10,6 +10,8 @@ from app.services.cross_lingual import detect_script_language
 
 TOPIC_CATALOG = [
     ("python", "Computer Science", "Python Programming"),
+    ("java array", "Programming", "Java Arrays"),
+    ("arrays", "Programming", "Java Arrays"),
     ("java recursion", "Computer Science", "Java Recursion"),
     ("recursion", "Computer Science", "Recursion"),
     ("stack", "Computer Science", "Stacks and Queues"),
