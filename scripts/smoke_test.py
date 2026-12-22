@@ -31,11 +31,12 @@ def main() -> int:
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
+    client = httpx.Client(trust_env=False, timeout=5.0)
     try:
-        # Wait up to 10s for uvicorn startup
-        for _ in range(20):
+        # Wait up to 15s for uvicorn startup
+        for _ in range(30):
             try:
-                r = httpx.get("http://127.0.0.1:8019/health", timeout=1.0)
+                r = client.get("http://127.0.0.1:8019/health", timeout=1.0)
                 if r.status_code == 200:
                     break
             except Exception:
@@ -44,10 +45,10 @@ def main() -> int:
             print("ERROR: Backend did not start in time")
             return 1
 
-        health = httpx.get("http://127.0.0.1:8019/health", timeout=5.0)
+        health = client.get("http://127.0.0.1:8019/health", timeout=5.0)
         print("HEALTH:", health.status_code, health.json())
 
-        reg = httpx.post(
+        reg = client.post(
             "http://127.0.0.1:8019/api/v1/auth/register",
             json={
                 "email": "smoke_check@example.com",
@@ -61,10 +62,10 @@ def main() -> int:
         token = reg.json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}
 
-        seed = httpx.post("http://127.0.0.1:8019/api/v1/documents/demo-seed", headers=headers, timeout=5.0)
+        seed = client.post("http://127.0.0.1:8019/api/v1/documents/demo-seed", headers=headers, timeout=5.0)
         print("DEMO_SEED:", seed.status_code, "doc_id:", seed.json()["id"])
 
-        tutor = httpx.post(
+        tutor = client.post(
             "http://127.0.0.1:8019/api/v1/tutor/ask",
             headers=headers,
             json={
@@ -78,10 +79,11 @@ def main() -> int:
         tdata = tutor.json()
         print("TUTOR:", tutor.status_code, "abstained:", tdata["abstained"], "citations:", len(tdata["citations"]))
 
-        games = httpx.get("http://127.0.0.1:8019/api/v1/games/catalogue", headers=headers, timeout=5.0)
+        games = client.get("http://127.0.0.1:8019/api/v1/games/catalogue", headers=headers, timeout=5.0)
         print("GAMES_COUNT:", len(games.json()))
         return 0
     finally:
+        client.close()
         proc.terminate()
         try:
             proc.wait(timeout=5)

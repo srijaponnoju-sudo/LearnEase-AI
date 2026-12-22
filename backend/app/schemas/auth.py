@@ -5,7 +5,17 @@ from typing import List, Optional
 
 from pydantic import BaseModel, EmailStr, Field
 
-from app.schemas.common import LanguageCode, ReadingComplexity, UserRole
+from app.schemas.common import (
+    KnowledgeLevel,
+    LanguageCode,
+    LearnerIdentity,
+    LearningPace,
+    OnboardingPath,
+    ReadingComplexity,
+    TeachingMode,
+    TeachingPreferenceType,
+    UserRole,
+)
 
 
 class RegisterRequest(BaseModel):
@@ -13,6 +23,7 @@ class RegisterRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     password: str = Field(min_length=8, max_length=128)
     role: UserRole = "student"
+    preferred_language: Optional[LanguageCode] = None
 
 
 class LoginRequest(BaseModel):
@@ -45,18 +56,29 @@ class LearnerProfileOut(BaseModel):
     preferred_name: Optional[str] = None
     preferred_language: LanguageCode
     additional_languages: List[str] = ["en"]
-    education_level_id: str = "school_6_10"
-    education_level: str
+    learner_identity: Optional[str] = None
+    education_level_id: Optional[str] = None
+    education_level: Optional[str] = None
     board_id: Optional[str] = None
     class_or_year: Optional[str] = None
     stream_id: Optional[str] = None
     selected_subjects: List[str] = []
-    subject_goal: str
-    reading_complexity: ReadingComplexity
-    daily_study_minutes: int
+    subject_goal: str = "General Learning"
+    topics_of_interest: List[str] = []
+    short_term_goal: Optional[str] = None
+    long_term_goal: Optional[str] = None
+    existing_knowledge: Optional[str] = None
+    reading_complexity: ReadingComplexity = "beginner"
+    learning_pace: LearningPace = "moderate"
+    knowledge_level: KnowledgeLevel = "beginner"
+    teaching_preferences: List[str] = ["simple_explanations"]
+    preferred_teaching_mode: TeachingMode = "patient"
+    daily_study_minutes: int = 30
     exam_date: Optional[str] = None
-    local_context_preference: str
+    local_context_preference: str = "everyday_life"
+    onboarding_path: Optional[str] = None
     onboarding_completed: bool
+    diagnostic_skipped: bool = False
     diagnostic_score: Optional[float] = None
 
 
@@ -64,17 +86,28 @@ class OnboardingUpdateRequest(BaseModel):
     preferred_name: Optional[str] = Field(default=None, max_length=120)
     preferred_language: LanguageCode = "te"
     additional_languages: List[str] = ["en"]
-    education_level_id: str = Field(default="school_6_10", max_length=40)
-    education_level: str = Field(min_length=2, max_length=80)
+    learner_identity: Optional[LearnerIdentity] = None
+    education_level_id: Optional[str] = Field(default=None, max_length=40)
+    education_level: Optional[str] = Field(default=None, max_length=80)
     board_id: Optional[str] = Field(default=None, max_length=60)
     class_or_year: Optional[str] = Field(default=None, max_length=40)
     stream_id: Optional[str] = Field(default=None, max_length=60)
     selected_subjects: List[str] = []
-    subject_goal: str = Field(min_length=2, max_length=200)
+    subject_goal: Optional[str] = Field(default=None, max_length=200)
+    topics_of_interest: List[str] = []
+    short_term_goal: Optional[str] = Field(default=None, max_length=300)
+    long_term_goal: Optional[str] = Field(default=None, max_length=300)
+    existing_knowledge: Optional[str] = Field(default=None, max_length=2000)
     reading_complexity: ReadingComplexity = "beginner"
+    learning_pace: LearningPace = "moderate"
+    knowledge_level: KnowledgeLevel = "beginner"
+    teaching_preferences: List[TeachingPreferenceType] = []
+    preferred_teaching_mode: Optional[TeachingMode] = None
     daily_study_minutes: int = Field(ge=5, le=480, default=30)
     exam_date: Optional[str] = Field(default=None, max_length=20)
     local_context_preference: str = Field(default="everyday_life", max_length=60)
+    onboarding_path: Optional[OnboardingPath] = None
+    diagnostic_skipped: bool = False
     text_to_speech: bool = False
     larger_fonts: bool = False
     font_scale: int = Field(ge=100, le=150, default=100)
@@ -85,6 +118,32 @@ class OnboardingUpdateRequest(BaseModel):
     screen_reader_friendly: bool = True
     captions: bool = True
     simplified_reading_mode: bool = False
+
+
+class ProfilePreferencesPatchRequest(BaseModel):
+    preferred_name: Optional[str] = Field(default=None, max_length=120)
+    preferred_language: Optional[LanguageCode] = None
+    additional_languages: Optional[List[str]] = None
+    learner_identity: Optional[LearnerIdentity] = None
+    education_level_id: Optional[str] = Field(default=None, max_length=40)
+    education_level: Optional[str] = Field(default=None, max_length=80)
+    board_id: Optional[str] = Field(default=None, max_length=60)
+    class_or_year: Optional[str] = Field(default=None, max_length=40)
+    stream_id: Optional[str] = Field(default=None, max_length=60)
+    selected_subjects: Optional[List[str]] = None
+    subject_goal: Optional[str] = Field(default=None, max_length=200)
+    topics_of_interest: Optional[List[str]] = None
+    short_term_goal: Optional[str] = Field(default=None, max_length=300)
+    long_term_goal: Optional[str] = Field(default=None, max_length=300)
+    existing_knowledge: Optional[str] = Field(default=None, max_length=2000)
+    reading_complexity: Optional[ReadingComplexity] = None
+    learning_pace: Optional[LearningPace] = None
+    knowledge_level: Optional[KnowledgeLevel] = None
+    teaching_preferences: Optional[List[TeachingPreferenceType]] = None
+    preferred_teaching_mode: Optional[TeachingMode] = None
+    daily_study_minutes: Optional[int] = Field(default=None, ge=5, le=480)
+    exam_date: Optional[str] = Field(default=None, max_length=20)
+    local_context_preference: Optional[str] = Field(default=None, max_length=60)
 
 
 class AccessibilityOut(BaseModel):

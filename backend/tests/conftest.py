@@ -84,8 +84,10 @@ def client() -> Generator[TestClient, None, None]:
         finally:
             db.close()
 
+    from app.core.rate_limit import limiter
     from app.db import session as db_sess_module
 
+    limiter.reset()
     app.dependency_overrides[db_sess_module.get_db] = _override_get_db
     app.dependency_overrides[get_db] = _override_get_db
     with TestClient(app) as tc:

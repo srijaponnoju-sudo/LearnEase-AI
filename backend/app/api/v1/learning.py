@@ -66,12 +66,15 @@ def get_diagnostic_questions(
     subject: str = "",
     current_user: User = Depends(get_current_user),
 ) -> List[AssessmentQuestionOut]:
-    resolved_stage = stage_id or (
-        current_user.learner_profile.education_level_id or get_stage_for_education_level(current_user.learner_profile.education_level)
-        if current_user.learner_profile
-        else "school_6_10"
-    )
-    bank = get_questions_for_selection(education_level_id=resolved_stage, subject=subject or None) or DIAGNOSTIC_BANK
+    resolved_stage = stage_id
+    if not resolved_stage and current_user.learner_profile:
+        prof = current_user.learner_profile
+        resolved_stage = prof.education_level_id or get_stage_for_education_level(prof.education_level) or ""
+    bank = get_questions_for_selection(education_level_id=resolved_stage or None, subject=subject or None) or DIAGNOSTIC_BANK
+    if not resolved_stage and not subject:
+        non_nursery = [q for q in bank if q.get("education_level_id") != "nursery_primary"]
+        if non_nursery:
+            bank = non_nursery
     return [
         AssessmentQuestionOut(
             question_id=q["question_id"],

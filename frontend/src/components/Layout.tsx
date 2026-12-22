@@ -25,7 +25,7 @@ import { FloatingTutorAgent } from './FloatingTutorAgent';
 import { ThemeSwitcher } from './ThemeSwitcher';
 
 export const Layout: React.FC = () => {
-  const { user, language, setLanguage, t, isOnline, pendingSyncCount, syncNow, logout, toasts } = useApp();
+  const { user, profile, language, setLanguage, t, isOnline, pendingSyncCount, syncNow, logout, toasts } = useApp();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
@@ -165,7 +165,7 @@ export const Layout: React.FC = () => {
             {user && (
               <div className="hidden md:flex items-center gap-2 pl-2 border-l border-[var(--color-border)]">
                 <div className="text-right leading-tight">
-                  <div className="text-xs font-semibold truncate max-w-[130px]">{user.full_name}</div>
+                  <div className="text-xs font-semibold truncate max-w-[130px]">{profile?.preferred_name || user.full_name}</div>
                   <div className="text-[10px] text-ink-secondary capitalize">{user.role}</div>
                 </div>
                 <button

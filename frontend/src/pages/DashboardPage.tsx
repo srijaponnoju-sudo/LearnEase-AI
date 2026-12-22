@@ -1,18 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
   BookOpen,
   CalendarCheck,
+  ChevronDown,
+  ChevronUp,
   Flame,
   Gamepad2,
+  MessageSquareText,
+  Send,
   Sparkles,
-  Target,
   Trophy,
+  UploadCloud,
   WifiOff,
 } from 'lucide-react';
 import { CurriculumBrowser } from '../components/CurriculumBrowser';
+import { triggerContextualTutor } from '../components/FloatingTutorAgent';
 import { StatRing } from '../components/StatRing';
 import { useApp } from '../context/AppContext';
 import { apiRequest } from '../lib/api';
@@ -70,18 +75,56 @@ interface DashboardData {
   revisions: Array<{ topic: string; subject: string; is_due_now: boolean; next_revision_at: string }>;
   docs: Array<{ id: number; title: string; subject: string; is_sample_demo: boolean }>;
   profile: {
-    education_level: string;
+    preferred_name?: string | null;
+    learner_identity?: string | null;
+    education_level?: string | null;
     subject_goal: string;
+    knowledge_level?: string;
+    learning_pace?: string;
     daily_study_minutes: number;
+    onboarding_path?: string | null;
   };
 }
 
+const IDENTITY_LABELS: Record<string, string> = {
+  self_directed: 'Self-Directed Learner',
+  school: 'School Student',
+  intermediate: 'Intermediate Student',
+  diploma: 'Diploma Student',
+  undergraduate: 'Undergraduate Student',
+  postgraduate: 'Postgraduate Student',
+  working_professional: 'Working Professional',
+  competitive_exam: 'Competitive Exam Learner',
+  other: 'Independent Learner',
+};
+
+const KNOWLEDGE_LABELS: Record<string, string> = {
+  start_from_zero: 'Starting from Zero',
+  beginner: 'Beginner Comfort',
+  intermediate: 'Intermediate Comfort',
+  advanced: 'Advanced Comfort',
+  assess_my_level: 'Adaptive Assessment Mode',
+};
+
+const TOPIC_SUGGESTIONS = [
+  'Teach me mathematics from zero.',
+  'I want to learn Python programming.',
+  'Explain artificial intelligence in simple language.',
+  'Teach me English grammar.',
+  'Help me understand physics.',
+  'I want to prepare for competitive examinations.',
+  'Explain a topic from my uploaded textbook.',
+];
+
 export const DashboardPage: React.FC = () => {
-  const { user, t, notify } = useApp();
+  const { user, profile: ctxProfile, t, notify } = useApp();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [data, setData] = useState<DashboardData | null>(null);
   const [offlineCount, setOfflineCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [learnInput, setLearnInput] = useState(() => searchParams.get('welcomeTopic') || '');
+  const [showPathwayExplorer, setShowPathwayExplorer] = useState(false);
 
   const loadDashboard = async () => {
     setLoading(true);
@@ -146,41 +189,56 @@ export const DashboardPage: React.FC = () => {
   const masteryPct = Math.round(analytics.summary.average_estimated_mastery * 100);
   const missionsDone = gamification.daily_missions.filter((m) => m.completed).length;
   const missionPct = Math.round((missionsDone / Math.max(1, gamification.daily_missions.length)) * 100);
+  const displayName = profile.preferred_name || ctxProfile?.preferred_name || user?.full_name || 'Learner';
+  const contextBadge =
+    profile.education_level ||
+    (profile.learner_identity && IDENTITY_LABELS[profile.learner_identity]) ||
+    'Open & Self-Directed Learning';
+  const knowledgeBadge =
+    (profile.knowledge_level && KNOWLEDGE_LABELS[profile.knowledge_level]) || 'Flexible Learning Level';
+
+  const handleLearnTodaySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = learnInput.trim() || profile.subject_goal;
+    navigate(`/tutor?prompt=${encodeURIComponent(q)}`);
+  };
 
   return (
     <div className="space-y-6">
-      {/* Polished Hero Banner */}
+      {/* Polished Universal Welcome Banner */}
       <section className="card-surface p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6 bg-gradient-to-br from-[#14213D] via-[#1C305C] to-[#0F4C5C] text-white border-none">
-        <div className="space-y-2 max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-semibold">
-            <span>{profile.education_level}</span>
+        <div className="space-y-2.5 max-w-2xl">
+          <div className="inline-flex flex-wrap items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-[11px] font-semibold">
+            <span>{contextBadge}</span>
             <span>·</span>
-            <span>{profile.daily_study_minutes} mins/day goal</span>
+            <span>{knowledgeBadge}</span>
+            <span>·</span>
+            <span>{profile.daily_study_minutes} mins/day</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            {t.dashboard.greeting}, {user?.full_name}
+            {t.dashboard.greeting}, {displayName}
           </h1>
           <p className="text-sm text-slate-200 line-clamp-2">
-            Focus: <strong>{profile.subject_goal}</strong>
+            Current focus: <strong>{profile.subject_goal || 'Open Learning'}</strong>
           </p>
-          <div className="flex flex-wrap gap-2.5 pt-2">
+          <div className="flex flex-wrap gap-2.5 pt-1">
             <Link
               to="/tutor"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-teal text-white text-sm font-semibold hover:opacity-95 shadow-sm"
             >
-              <Sparkles className="w-4 h-4" /> Ask AI Tutor
+              <Sparkles className="w-4 h-4" /> Open AI Tutor
             </Link>
             <Link
-              to="/practice"
+              to="/library"
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 text-white text-sm font-semibold hover:bg-white/25"
             >
-              <Target className="w-4 h-4" /> Practice & Teach-Back
+              <UploadCloud className="w-4 h-4" /> Upload Study Material
             </Link>
             <Link
               to="/onboarding"
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-white/25 text-xs font-semibold hover:bg-white/10"
             >
-              Change Stream / Onboarding
+              Personalise Preferences
             </Link>
           </div>
         </div>
@@ -202,6 +260,68 @@ export const DashboardPage: React.FC = () => {
         </div>
       </section>
 
+      {/* Primary First-Use Action: What Would You Like To Learn Today? */}
+      <section className="card-surface p-5 sm:p-6 space-y-4 border-l-4 border-l-brand-teal" aria-label="Start learning prompt">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2">
+              <MessageSquareText className="w-5 h-5 text-brand-teal" />
+              {t.dashboard.learnTodayTitle || 'What would you like to learn today?'}
+            </h2>
+            <p className="text-xs text-ink-secondary mt-0.5">
+              Enter any question, concept, or skill — from foundational basics to university and exam topics.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              triggerContextualTutor({
+                prompt: learnInput.trim() || `Help me get started with ${profile.subject_goal || 'my learning goals'}.`,
+              })
+            }
+            className="text-xs font-semibold text-brand-blue hover:underline shrink-0 text-left sm:text-right"
+          >
+            Quick-Ask in Side Assistant →
+          </button>
+        </div>
+
+        <form onSubmit={handleLearnTodaySubmit} className="flex flex-col sm:flex-row gap-2.5">
+          <label htmlFor="learn-today-input" className="sr-only">
+            What would you like to learn today?
+          </label>
+          <input
+            id="learn-today-input"
+            value={learnInput}
+            onChange={(e) => setLearnInput(e.target.value)}
+            placeholder="Type any topic or question (e.g., Teach me Python from zero, Explain Newton's laws in Telugu...)"
+            className="flex-1 px-4 py-3 rounded-xl border text-sm"
+          />
+          <button
+            type="submit"
+            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-brand-blue text-white text-sm font-semibold shadow-sm hover:opacity-95 shrink-0"
+          >
+            <Send className="w-4 h-4" /> Learn with AI Tutor
+          </button>
+        </form>
+
+        <div className="flex flex-wrap gap-2">
+          {TOPIC_SUGGESTIONS.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              onClick={() => setLearnInput(suggestion)}
+              className={`px-3 py-1.5 rounded-full text-xs border transition-colors text-left ${
+                learnInput === suggestion
+                  ? 'border-brand-blue tint-blue font-semibold'
+                  : 'border-[var(--color-border)] bg-surface-muted/60 hover:border-brand-blue'
+              }`}
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+      </section>
+
       {/* Honest Empty State Notice */}
       {analytics.is_empty && (
         <section className="card-surface p-5 border-l-4 border-l-brand-blue tint-blue flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -210,10 +330,10 @@ export const DashboardPage: React.FC = () => {
             <p className="text-xs text-ink-secondary mt-1">{t.dashboard.emptyNotice}</p>
           </div>
           <Link
-            to="/tutor"
+            to="/practice"
             className="px-4 py-2 rounded-xl bg-brand-blue text-white text-xs font-semibold shrink-0"
           >
-            Start Asking in AI Tutor
+            Try Practice & Teach-Back
           </Link>
         </section>
       )}
@@ -263,17 +383,46 @@ export const DashboardPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Interactive All-India Curriculum Explorer (Nursery-10th, Inter, Diploma, B.Tech) */}
-      <CurriculumBrowser
-        onLoadSampleChapter={async (stageId, branchName) => {
-          await apiRequest(`/documents/demo-seed?stage_id=${stageId}`, { method: 'POST' });
-          notify(`Loaded sample study guide for ${branchName}!`, 'success');
-          void loadDashboard();
-        }}
-        onSelectSubject={(stageId, _branchName, subject) => {
-          navigate(`/practice?stage_id=${stageId}&topic=${encodeURIComponent(subject)}`);
-        }}
-      />
+      {/* Optional Academic & Curriculum Explorer */}
+      <section className="card-surface p-4 sm:p-5 space-y-3">
+        <button
+          type="button"
+          onClick={() => setShowPathwayExplorer((v) => !v)}
+          className="w-full flex items-center justify-between gap-2 text-left"
+          aria-expanded={showPathwayExplorer}
+        >
+          <div>
+            <div className="font-bold text-sm">Explore Optional Structured Pathways (School, Inter, Diploma & B.Tech)</div>
+            <div className="text-xs text-ink-secondary">
+              Browse sample curricula and discipline guides anytime — not required for self-directed study.
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-blue shrink-0">
+            {showPathwayExplorer ? (
+              <>
+                Hide <ChevronUp className="w-4 h-4" />
+              </>
+            ) : (
+              <>
+                Browse <ChevronDown className="w-4 h-4" />
+              </>
+            )}
+          </span>
+        </button>
+
+        {showPathwayExplorer && (
+          <CurriculumBrowser
+            onLoadSampleChapter={async (stageId, branchName) => {
+              await apiRequest(`/documents/demo-seed?stage_id=${stageId}`, { method: 'POST' });
+              notify(`Loaded sample study guide for ${branchName}!`, 'success');
+              void loadDashboard();
+            }}
+            onSelectSubject={(stageId, _branchName, subject) => {
+              navigate(`/practice?stage_id=${stageId}&topic=${encodeURIComponent(subject)}`);
+            }}
+          />
+        )}
+      </section>
 
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">

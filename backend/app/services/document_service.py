@@ -497,6 +497,15 @@ def create_sample_demo_document(
             selected_subjects = json.loads(prof.selected_subjects_json or "[]")
         except ValueError:
             selected_subjects = []
+        if not selected_subjects and prof.onboarding_completed:
+            try:
+                topics_interest = json.loads(prof.topics_of_interest_json or "[]")
+            except ValueError:
+                topics_interest = []
+            if topics_interest:
+                selected_subjects = topics_interest
+            elif prof.subject_goal and prof.subject_goal not in ("Core Learning", "General Learning", "Open Learning"):
+                selected_subjects = [prof.subject_goal]
         if not stage_id and prof.onboarding_completed:
             stage_id = prof.education_level_id or get_stage_for_education_level(prof.education_level)
 
@@ -517,7 +526,7 @@ def create_sample_demo_document(
             }
         ]
         filename = f"learnease_sample_{lesson['subject_id']}.txt"
-    elif stage_id:
+    elif stage_id or (prof is not None and prof.onboarding_completed):
         lessons = get_lessons_for_selection(education_level_id=stage_id, subjects=selected_subjects)
         stage_names = {
             "nursery_primary": "Nursery–Class 5 Foundations (Curated Sample)",
@@ -526,7 +535,7 @@ def create_sample_demo_document(
             "diploma": "Diploma Polytechnic Engineering (Curated Sample)",
             "btech": "B.Tech Engineering Modules (Curated Sample)",
         }
-        doc_title = stage_names.get(stage_id, "Curated Sample Study Guide")
+        doc_title = stage_names.get(stage_id or "", "Open Learning Foundations (Curated Sample)")
         doc_subject = lessons[0]["subject"] if len(lessons) == 1 else (selected_subjects[0] if selected_subjects else lessons[0]["subject"])
         chapters = [
             {
@@ -538,7 +547,8 @@ def create_sample_demo_document(
             }
             for idx, l in enumerate(lessons, start=1)
         ]
-        slug = f"{stage_id}_{doc_subject.lower().replace(' ', '_')[:20]}"
+        slug_stage = stage_id or "open"
+        slug = f"{slug_stage}_{doc_subject.lower().replace(' ', '_')[:20]}"
         filename = f"learnease_sample_{slug}.txt"
     else:
         doc_title = "Sample Foundation Textbook (Demo Mode)"

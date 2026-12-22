@@ -45,7 +45,7 @@ export const AuthPage: React.FC = () => {
       const endpoint = mode === 'register' ? '/auth/register' : '/auth/login';
       const body =
         mode === 'register'
-          ? { email, full_name: fullName, password, role }
+          ? { email, full_name: fullName, password, role, preferred_language: language }
           : { email, password };
       const data = await apiRequest<AuthResponse>(endpoint, {
         method: 'POST',
@@ -54,7 +54,7 @@ export const AuthPage: React.FC = () => {
       loginSuccess(data.access_token, data.refresh_token, data.user);
       notify(
         mode === 'register'
-          ? 'Account created! Let us customize your class, branch, and subjects.'
+          ? 'Account created! Start learning right away or personalise your path — no school or degree required.'
           : 'Signed in successfully.',
         'success',
       );
@@ -108,10 +108,10 @@ export const AuthPage: React.FC = () => {
               </h1>
 
               <p className="text-sm sm:text-base text-ink-secondary leading-relaxed">
-                Built for learners from <strong>Nursery to Class 10 (SSC & CBSE)</strong>,{' '}
-                <strong>Intermediate (MPC, BiPC, CEC, MEC)</strong>,{' '}
-                <strong>Diploma Polytechnics (all branches)</strong>, and{' '}
-                <strong>B.Tech Engineering (CSE, AI/DS, ECE, EEE, Mechanical, Civil)</strong>.
+                Open to every learner — whether you are studying at <strong>your own pace</strong>, preparing for{' '}
+                <strong>competitive examinations</strong>, returning to study, upskilling at work, or enrolled in{' '}
+                <strong>Nursery to Class 10 (SSC & CBSE)</strong>, <strong>Intermediate</strong>,{' '}
+                <strong>Diploma</strong>, or <strong>B.Tech Engineering</strong>.
               </p>
 
               <div className="grid sm:grid-cols-2 gap-3 pt-2">
@@ -126,10 +126,10 @@ export const AuthPage: React.FC = () => {
 
                 <div className="p-3.5 rounded-xl border border-[var(--color-border)] bg-surface-muted/60 space-y-1">
                   <div className="font-semibold text-sm flex items-center gap-2">
-                    <GraduationCap className="w-4 h-4 text-brand-blue" /> All Streams & Branches
+                    <GraduationCap className="w-4 h-4 text-brand-blue" /> Any Background Welcome
                   </div>
                   <p className="text-xs text-ink-secondary">
-                    School boards, Intermediate, Diploma & B.Tech subjects tailored to you.
+                    Self-taught, professional, school, or college — start immediately with zero academic prerequisites.
                   </p>
                 </div>
 
@@ -154,11 +154,11 @@ export const AuthPage: React.FC = () => {
             </div>
 
             <div className="mt-6 pt-4 border-t border-[var(--color-border)] flex flex-wrap gap-2 text-[11px] text-ink-secondary">
-              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">Nursery–5th</span>
-              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">6th–10th SSC & CBSE</span>
-              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">Inter MPC / BiPC / CEC</span>
-              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">Diploma Branches</span>
-              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">B.Tech Engineering</span>
+              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">Self-Directed</span>
+              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">Start from Zero</span>
+              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">Competitive Exams</span>
+              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">School (Nursery–10th)</span>
+              <span className="px-2.5 py-1 rounded-lg bg-surface-muted">Inter / Diploma / B.Tech</span>
             </div>
           </section>
 
@@ -217,8 +217,23 @@ export const AuthPage: React.FC = () => {
                       onChange={(e) => setRole(e.target.value as 'student' | 'teacher')}
                       className="w-full px-3.5 py-2.5 rounded-xl border"
                     >
-                      <option value="student">Student / Independent Learner</option>
+                      <option value="student">Learner (Self-Directed, Student, or Professional)</option>
                       <option value="teacher">Teacher / Mentor</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="auth-pref-lang" className="block text-sm font-medium mb-1">
+                      Preferred Explanation Language (Optional)
+                    </label>
+                    <select
+                      id="auth-pref-lang"
+                      value={language}
+                      onChange={(e) => setLanguage(e.target.value as 'en' | 'te' | 'hi')}
+                      className="w-full px-3.5 py-2.5 rounded-xl border"
+                    >
+                      <option value="te">తెలుగు (Telugu)</option>
+                      <option value="en">English</option>
+                      <option value="hi">हिन्दी (Hindi)</option>
                     </select>
                   </div>
                 </>

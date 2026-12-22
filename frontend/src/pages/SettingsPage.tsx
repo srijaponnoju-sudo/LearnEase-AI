@@ -1,28 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Settings, Trash2 } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { useApp, type LearnerProfile } from '../context/AppContext';
 import { apiRequest } from '../lib/api';
+
+const TEACHING_PREFS = [
+  ['simple_explanations', 'Simple explanations'],
+  ['detailed_explanations', 'Detailed explanations'],
+  ['visual_explanations', 'Visual explanations'],
+  ['practical_examples', 'Practical examples'],
+  ['step_by_step', 'Step-by-step teaching'],
+  ['question_based', 'Question-based teaching'],
+] as const;
 
 export const SettingsPage: React.FC = () => {
   const { user, logout, notify, t, setLanguage, refreshUser } = useApp();
   const navigate = useNavigate();
-  const [profile, setProfile] = useState<{
-    preferred_name?: string;
-    preferred_language: 'te' | 'en' | 'hi';
-    additional_languages?: string[];
-    education_level_id?: string | null;
-    education_level: string;
-    board_id?: string | null;
-    class_or_year?: string | null;
-    stream_id?: string | null;
-    selected_subjects?: string[];
-    subject_goal: string;
-    reading_complexity: 'beginner' | 'intermediate' | 'advanced';
-    daily_study_minutes: number;
-    exam_date?: string | null;
-    local_context_preference: string;
-  } | null>(null);
+  const [profile, setProfile] = useState<LearnerProfile | null>(null);
+  const [topicsDraft, setTopicsDraft] = useState('');
   const [aiStatus, setAiStatus] = useState<{
     active_mode: string;
     configured_providers: Record<string, boolean>;
@@ -31,11 +26,12 @@ export const SettingsPage: React.FC = () => {
 
   useEffect(() => {
     Promise.all([
-      apiRequest<typeof profile>('/profile'),
+      apiRequest<LearnerProfile>('/profile'),
       apiRequest<{ active_mode: string; configured_providers: Record<string, boolean> }>('/tutor/status'),
     ])
       .then(([p, s]) => {
         setProfile(p);
+        setTopicsDraft((p.topics_of_interest || []).join(', '));
         setAiStatus(s);
       })
       .catch(() => undefined);
@@ -44,13 +40,46 @@ export const SettingsPage: React.FC = () => {
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!profile) return;
-    await apiRequest('/profile/onboarding', {
-      method: 'PUT',
-      body: JSON.stringify(profile),
+    const topicsList = topicsDraft
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+
+    const updated = await apiRequest<LearnerProfile>('/profile/preferences', {
+      method: 'PATCH',
+      body: JSON.stringify({
+        preferred_name: profile.preferred_name,
+        preferred_language: profile.preferred_language,
+        additional_languages: profile.additional_languages,
+        learner_identity: profile.learner_identity || null,
+        education_level_id: profile.education_level_id || null,
+        education_level: profile.education_level || null,
+        subject_goal: profile.subject_goal,
+        topics_of_interest: topicsList,
+        short_term_goal: profile.short_term_goal || null,
+        long_term_goal: profile.long_term_goal || null,
+        existing_knowledge: profile.existing_knowledge || null,
+        reading_complexity: profile.reading_complexity,
+        learning_pace: profile.learning_pace,
+        knowledge_level: profile.knowledge_level,
+        teaching_preferences: profile.teaching_preferences,
+        daily_study_minutes: profile.daily_study_minutes,
+        local_context_preference: profile.local_context_preference,
+      }),
     });
-    setLanguage(profile.preferred_language);
+    setProfile(updated);
+    setLanguage(updated.preferred_language);
     await refreshUser();
-    notify('Profile preferences saved.', 'success');
+    notify('Universal learner preferences saved.', 'success');
+  };
+
+  const toggleTeachingPref = (prefId: string) => {
+    if (!profile) return;
+    const current = profile.teaching_preferences || [];
+    const next = current.includes(prefId)
+      ? current.filter((x) => x !== prefId)
+      : [...current, prefId];
+    setProfile({ ...profile, teaching_preferences: next });
   };
 
   const handleDeleteAccount = async () => {
@@ -60,13 +89,13 @@ export const SettingsPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-6 max-w-3xl">
       <div>
         <h1 className="text-2xl font-bold flex items-center gap-2">
           <Settings className="w-6 h-6 text-brand-navy dark:text-white" /> {t.nav.settings}
         </h1>
         <p className="text-sm text-ink-secondary">
-          Manage learner preferences, check AI provider availability, or permanently delete your personal account data.
+          Manage your identity, language, starting comfort level, optional academic background, AI status, or personal data.
         </p>
       </div>
 
@@ -85,12 +114,62 @@ export const SettingsPage: React.FC = () => {
       )}
 
       {profile && (
-        <form onSubmit={saveProfile} className="card-surface p-5 space-y-4">
-          <h2 className="font-bold text-base">Learning Preferences ({user?.email})</h2>
+        <form onSubmit={saveProfile} className="card-surface p-5 sm:p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-base">Universal Learner Profile ({user?.email})</h2>
+            <button
+              type="button"
+              onClick={() => navigate('/onboarding')}
+              className="text-xs font-semibold text-brand-blue hover:underline"
+            >
+              Open Full Onboarding Setup →
+            </button>
+          </div>
+
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
+              <label htmlFor="set-pref-name" className="block text-xs font-medium mb-1">
+                Preferred Display Name
+              </label>
+              <input
+                id="set-pref-name"
+                value={profile.preferred_name || ''}
+                onChange={(e) => setProfile({ ...profile, preferred_name: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-surface-card text-sm"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="set-identity" className="block text-xs font-medium mb-1">
+                Learning Identity (Optional)
+              </label>
+              <select
+                id="set-identity"
+                value={profile.learner_identity || ''}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    learner_identity: e.target.value || null,
+                  })
+                }
+                className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-surface-card text-sm"
+              >
+                <option value="">Open / Prefer not to specify</option>
+                <option value="self_directed">Self-directed learner</option>
+                <option value="school">School student</option>
+                <option value="intermediate">Intermediate student</option>
+                <option value="diploma">Diploma student</option>
+                <option value="undergraduate">Undergraduate student</option>
+                <option value="postgraduate">Postgraduate student</option>
+                <option value="working_professional">Working professional</option>
+                <option value="competitive_exam">Competitive examination learner</option>
+                <option value="other">Other / Returning learner</option>
+              </select>
+            </div>
+
+            <div>
               <label htmlFor="set-lang" className="block text-xs font-medium mb-1">
-                Preferred Language
+                Primary Language
               </label>
               <select
                 id="set-lang"
@@ -103,6 +182,30 @@ export const SettingsPage: React.FC = () => {
                 <option value="hi">हिन्दी (Hindi)</option>
               </select>
             </div>
+
+            <div>
+              <label htmlFor="set-klevel" className="block text-xs font-medium mb-1">
+                Initial Knowledge-Level Preference
+              </label>
+              <select
+                id="set-klevel"
+                value={profile.knowledge_level || 'beginner'}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    knowledge_level: e.target.value as LearnerProfile['knowledge_level'],
+                  })
+                }
+                className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-surface-card text-sm"
+              >
+                <option value="start_from_zero">Start from Zero</option>
+                <option value="beginner">Beginner</option>
+                <option value="intermediate">Intermediate</option>
+                <option value="advanced">Advanced</option>
+                <option value="assess_my_level">Let LearnEase assess my level</option>
+              </select>
+            </div>
+
             <div>
               <label htmlFor="set-level" className="block text-xs font-medium mb-1">
                 Reading Complexity
@@ -123,16 +226,39 @@ export const SettingsPage: React.FC = () => {
                 <option value="advanced">Advanced</option>
               </select>
             </div>
+
+            <div>
+              <label htmlFor="set-pace" className="block text-xs font-medium mb-1">
+                Learning Pace
+              </label>
+              <select
+                id="set-pace"
+                value={profile.learning_pace || 'moderate'}
+                onChange={(e) =>
+                  setProfile({
+                    ...profile,
+                    learning_pace: e.target.value as LearnerProfile['learning_pace'],
+                  })
+                }
+                className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-surface-card text-sm"
+              >
+                <option value="relaxed">Relaxed & Gentle</option>
+                <option value="moderate">Moderate</option>
+                <option value="intensive">Intensive Daily</option>
+              </select>
+            </div>
+
             <div>
               <label htmlFor="set-edu" className="block text-xs font-medium mb-1">
-                Education Level / Board / Branch
+                Academic Background (Optional)
               </label>
               <select
                 id="set-edu"
-                value={profile.education_level}
+                value={profile.education_level || ''}
                 onChange={(e) => {
                   const val = e.target.value;
-                  const stageMap: Record<string, string> = {
+                  const stageMap: Record<string, string | null> = {
+                    '': null,
                     'Nursery to Class 5': 'nursery_primary',
                     'Class 6 to 10 (SSC)': 'school_6_10',
                     'Class 6 to 10 (CBSE)': 'school_6_10',
@@ -146,12 +272,13 @@ export const SettingsPage: React.FC = () => {
                   };
                   setProfile({
                     ...profile,
-                    education_level: val,
+                    education_level: val || null,
                     education_level_id: stageMap[val] ?? profile.education_level_id ?? null,
                   });
                 }}
-                className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] text-sm"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-surface-card text-sm"
               >
+                <option value="">None / Self-Directed Learning</option>
                 <option value="Nursery to Class 5">Nursery to Class 5 (Primary)</option>
                 <option value="Class 6 to 10 (SSC)">Class 6–10 SSC State Board</option>
                 <option value="Class 6 to 10 (CBSE)">Class 6–10 CBSE / NCERT</option>
@@ -163,17 +290,11 @@ export const SettingsPage: React.FC = () => {
                 <option value="B.Tech ECE / EEE / Mech / Civil">B.Tech Core Engineering (ECE/EEE/Mech/Civil)</option>
                 <option value="Postgraduate / Independent">Postgraduate / Independent</option>
               </select>
-              <button
-                type="button"
-                onClick={() => navigate('/onboarding')}
-                className="mt-1.5 text-xs text-[var(--color-accent)] hover:underline font-medium"
-              >
-                Need to switch stream, class, or subject checkboxes? Re-run Guided Stream Setup
-              </button>
             </div>
+
             <div>
               <label htmlFor="set-goal" className="block text-xs font-medium mb-1">
-                Subject Goal
+                Primary Learning Goal
               </label>
               <input
                 id="set-goal"
@@ -182,6 +303,20 @@ export const SettingsPage: React.FC = () => {
                 className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-surface-card text-sm"
               />
             </div>
+
+            <div>
+              <label htmlFor="set-topics" className="block text-xs font-medium mb-1">
+                Topics of Interest (comma-separated)
+              </label>
+              <input
+                id="set-topics"
+                value={topicsDraft}
+                onChange={(e) => setTopicsDraft(e.target.value)}
+                placeholder="Python, Mathematics, Communication"
+                className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-surface-card text-sm"
+              />
+            </div>
+
             <div>
               <label htmlFor="set-ctx" className="block text-xs font-medium mb-1">
                 Local Context Examples
@@ -201,6 +336,29 @@ export const SettingsPage: React.FC = () => {
               </select>
             </div>
           </div>
+
+          <div className="space-y-2">
+            <span className="block text-xs font-medium">Preferred Explanation Methods</span>
+            <div className="flex flex-wrap gap-2">
+              {TEACHING_PREFS.map(([id, label]) => {
+                const active = (profile.teaching_preferences || []).includes(id);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => toggleTeachingPref(id)}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-semibold ${
+                      active ? 'bg-brand-teal text-white border-brand-teal' : 'border-[var(--color-border)]'
+                    }`}
+                  >
+                    {active ? '✓ ' : '+ '}
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <button type="submit" className="px-5 py-2.5 rounded-xl bg-brand-blue text-white text-sm font-semibold">
             Save Changes
           </button>

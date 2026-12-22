@@ -12,6 +12,36 @@ export interface UserSummary {
   preferred_language: LangCode;
 }
 
+export interface LearnerProfile {
+  preferred_name?: string | null;
+  preferred_language: LangCode;
+  additional_languages: string[];
+  learner_identity?: string | null;
+  education_level_id?: string | null;
+  education_level?: string | null;
+  board_id?: string | null;
+  class_or_year?: string | null;
+  stream_id?: string | null;
+  selected_subjects: string[];
+  subject_goal: string;
+  topics_of_interest: string[];
+  short_term_goal?: string | null;
+  long_term_goal?: string | null;
+  existing_knowledge?: string | null;
+  reading_complexity: 'beginner' | 'intermediate' | 'advanced';
+  learning_pace: 'relaxed' | 'moderate' | 'intensive';
+  knowledge_level: 'start_from_zero' | 'beginner' | 'intermediate' | 'advanced' | 'assess_my_level';
+  teaching_preferences: string[];
+  preferred_teaching_mode: 'patient' | 'visual' | 'exam_coach' | 'socratic' | 'practical';
+  daily_study_minutes: number;
+  exam_date?: string | null;
+  local_context_preference: string;
+  onboarding_path?: 'quick_start' | 'personalised' | null;
+  onboarding_completed: boolean;
+  diagnostic_skipped: boolean;
+  diagnostic_score?: number | null;
+}
+
 export interface AccessibilityState {
   text_to_speech: boolean;
   larger_fonts: boolean;
@@ -46,6 +76,7 @@ interface ToastItem {
 
 interface AppContextValue {
   user: UserSummary | null;
+  profile: LearnerProfile | null;
   loadingAuth: boolean;
   language: LangCode;
   setLanguage: (lang: LangCode) => void;
@@ -58,6 +89,7 @@ interface AppContextValue {
   syncNow: () => Promise<{ applied: number; duplicates_skipped: number } | null>;
   loginSuccess: (access: string, refresh: string, user: UserSummary) => void;
   refreshUser: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
   logout: () => void;
   toasts: ToastItem[];
   notify: (message: string, type?: ToastItem['type']) => void;
@@ -67,6 +99,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserSummary | null>(null);
+  const [profile, setProfile] = useState<LearnerProfile | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(true);
   const [language, setLanguageState] = useState<LangCode>(
     () => (localStorage.getItem('learnease_lang') as LangCode) || 'te',
@@ -153,10 +186,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [notify, refreshPendingSyncCount, syncNow]);
 
+  const refreshProfile = useCallback(async () => {
+    if (!getAccessToken()) {
+      setProfile(null);
+      return;
+    }
+    try {
+      const p = await apiRequest<LearnerProfile>('/profile');
+      setProfile(p);
+    } catch {
+      // keep non-fatal when offline or test mocks omit /profile
+    }
+  }, []);
+
   const refreshUser = useCallback(async () => {
     const token = getAccessToken();
     if (!token) {
       setUser(null);
+      setProfile(null);
       setLoadingAuth(false);
       return;
     }
@@ -164,11 +211,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const me = await apiRequest<UserSummary>('/users/me');
       setUser(me);
       if (me.preferred_language) setLanguage(me.preferred_language);
-      const prefs = await apiRequest<AccessibilityState>('/accessibility');
+      const [prefs, prof] = await Promise.all([
+        apiRequest<AccessibilityState>('/accessibility'),
+        apiRequest<LearnerProfile>('/profile').catch(() => null),
+      ]);
       setA11y(prefs);
+      if (prof) setProfile(prof);
     } catch {
       clearTokens();
       setUser(null);
+      setProfile(null);
     } finally {
       setLoadingAuth(false);
     }
@@ -209,6 +261,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const logout = useCallback(() => {
     clearTokens();
     setUser(null);
+    setProfile(null);
     notify('Signed out safely.', 'info');
   }, [notify]);
 
@@ -216,6 +269,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider
       value={{
         user,
+        profile,
         loadingAuth,
         language,
         setLanguage,
@@ -228,6 +282,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         syncNow,
         loginSuccess,
         refreshUser,
+        refreshProfile,
         logout,
         toasts,
         notify,

@@ -7,8 +7,10 @@ import { AppProvider } from '../context/AppContext';
 import { TRANSLATIONS } from '../i18n/translations';
 import { AccessibilityPage } from '../pages/AccessibilityPage';
 import { AuthPage } from '../pages/AuthPage';
+import { DashboardPage } from '../pages/DashboardPage';
 import { LandingPage } from '../pages/LandingPage';
 import { OfflinePage } from '../pages/OfflinePage';
+import { OnboardingPage } from '../pages/OnboardingPage';
 
 describe('LearnEase AI Frontend Rehabilitation Tests', () => {
   beforeEach(() => {
@@ -135,5 +137,151 @@ describe('LearnEase AI Frontend Rehabilitation Tests', () => {
     expect(screen.getByText(/PWA \+ IndexedDB/i)).toBeInTheDocument();
     expect(screen.getByText(/Connection State/i)).toBeInTheDocument();
     expect(screen.getByText(/Pending Sync Queue/i)).toBeInTheDocument();
+  });
+
+  it('supports Two-Path Universal Onboarding (Quick Start skip & Personalised Setup with Knowledge Level)', async () => {
+    const fetchMock = vi.spyOn(window, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/curriculum/catalog')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                stage_id: 'school_6_10',
+                education_level_id: 'school_6_10',
+                name: 'Class 6 to Class 10',
+                boards: ['SSC'],
+                branches: [{ branch_id: 'highschool_general', name: 'Secondary', subjects: ['Mathematics', 'Physics'] }],
+              },
+            ]),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/profile/onboarding') && init?.method === 'PUT') {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ preferred_language: 'en', onboarding_completed: true, knowledge_level: 'start_from_zero' }),
+            { status: 200 },
+          ),
+        );
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 401 }));
+    });
+
+    render(
+      <AppProvider>
+        <MemoryRouter>
+          <OnboardingPage />
+        </MemoryRouter>
+      </AppProvider>,
+    );
+
+    // Path A & Path B visible + Knowledge Level options
+    expect(screen.getByRole('tab', { name: /Start Learning Immediately/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Personalise My Learning/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Start from Zero/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Let LearnEase assess my level/i })).toBeInTheDocument();
+
+    // Test Quick Start "Skip Optional Questions & Enter Workspace"
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Skip Optional Questions & Enter Workspace/i }));
+    });
+
+    const putCall = fetchMock.mock.calls.find(([u, opt]) => String(u).includes('/profile/onboarding') && opt?.method === 'PUT');
+    expect(putCall).toBeTruthy();
+    const sentBody = JSON.parse(String(putCall?.[1]?.body || '{}'));
+    expect(sentBody.onboarding_path).toBe('quick_start');
+    expect(sentBody.education_level_id).toBeNull();
+    expect(sentBody.diagnostic_skipped).toBe(true);
+
+    // Switch to Path B -> check optional Learning Identity and optional Academic step
+    await act(async () => {
+      fireEvent.click(screen.getByRole('tab', { name: /Personalise My Learning/i }));
+    });
+    expect(screen.getByRole('button', { name: /Working professional/i })).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    });
+    expect(screen.getByText(/Academic Background \(Optional\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Open \/ Self-Directed Mode Selected/i)).toBeInTheDocument();
+  });
+
+  it('renders Dashboard "What would you like to learn today?" prompt and topic suggestions', async () => {
+    vi.spyOn(window, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/analytics/overview')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              is_empty: true,
+              summary: {
+                documents_uploaded: 0,
+                assessments_completed: 0,
+                teach_backs_completed: 0,
+                games_completed: 0,
+                pending_study_tasks: 0,
+                average_estimated_mastery: 0,
+                weak_areas: [],
+                strong_areas: [],
+              },
+              topic_mastery_chart: [],
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/gamification/summary')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ xp: 0, level: 1, next_level_xp: 100, coins: 0, current_streak: 0, badges: [], daily_missions: [] }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/recommendations')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({ recommendations: [], kaizen: { weakest_topic: null, micro_target: 'Start learning today', trend_note: '' } }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/profile')) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              preferred_name: 'Kiran',
+              learner_identity: 'self_directed',
+              education_level: null,
+              subject_goal: 'Python programming',
+              knowledge_level: 'start_from_zero',
+              daily_study_minutes: 30,
+              onboarding_path: 'quick_start',
+            }),
+            { status: 200 },
+          ),
+        );
+      }
+      if (url.includes('/revision/due') || url.includes('/documents')) {
+        return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 401 }));
+    });
+
+    render(
+      <AppProvider>
+        <MemoryRouter>
+          <DashboardPage />
+        </MemoryRouter>
+      </AppProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/What would you like to learn today\?/i)).toBeInTheDocument();
+    });
+    const suggestionBtn = screen.getByRole('button', { name: /I want to learn Python programming\./i });
+    fireEvent.click(suggestionBtn);
+    expect(screen.getByLabelText(/What would you like to learn today\?/i)).toHaveValue('I want to learn Python programming.');
   });
 });

@@ -752,8 +752,10 @@ MULTI_FORMAT_QUESTION_BANK: List[Dict[str, Any]] = [
 ]
 
 
-def get_stage_for_education_level(education_level: str) -> str:
-    low = (education_level or "").lower()
+def get_stage_for_education_level(education_level: Optional[str]) -> Optional[str]:
+    low = (education_level or "").lower().strip()
+    if not low or any(k in low for k in ("self", "independent", "open learning", "not applicable")):
+        return None
     if any(k in low for k in ("nursery", "lkg", "ukg", "primary", "class 1", "class 2", "class 3", "class 4", "class 5")):
         return "nursery_primary"
     if any(k in low for k in ("ssc", "cbse", "school", "class 6", "class 7", "class 8", "class 9", "class 10")):
@@ -762,7 +764,9 @@ def get_stage_for_education_level(education_level: str) -> str:
         return "intermediate"
     if "diploma" in low or "polytechnic" in low:
         return "diploma"
-    return "btech"
+    if any(k in low for k in ("b.tech", "btech", "engineering", "undergraduate", "postgraduate")):
+        return "btech"
+    return None
 
 
 def get_lessons_for_selection(
@@ -775,16 +779,31 @@ def get_lessons_for_selection(
     for lesson in DISCIPLINE_SAMPLE_LESSONS.values():
         if selected_lower:
             subj_l = lesson["subject"].lower()
-            topic_l = lesson["topic"].lower()
             if any(
                 s in subj_l
                 or subj_l in s
-                or (subj_l == "computer science" and any(k in s for k in ("data structure", "programming", "computer", "ai", "machine learning")))
-                or (subj_l == "database management systems" and "database" in s)
-                or (subj_l == "biology" and any(k in s for k in ("botany", "zoology", "biology", "science")))
-                or (subj_l == "physics" and any(k in s for k in ("physics", "physical science", "mechanics")))
-                or (subj_l == "chemistry" and any(k in s for k in ("chemistry", "physical science")))
-                or (subj_l == "mathematics" and "math" in s)
+                or (
+                    subj_l == "computer science"
+                    and any(
+                        k in s
+                        for k in (
+                            "data structure",
+                            "programming",
+                            "python",
+                            "coding",
+                            "software",
+                            "computer",
+                            "artificial intelligence",
+                            "machine learning",
+                            "ai",
+                        )
+                    )
+                )
+                or (subj_l == "database management systems" and any(k in s for k in ("database", "dbms", "sql")))
+                or (subj_l == "biology" and any(k in s for k in ("botany", "zoology", "biology")))
+                or (subj_l == "physics" and any(k in s for k in ("physics", "physical science", "mechanics", "newton")))
+                or (subj_l == "chemistry" and any(k in s for k in ("chemistry", "atom")))
+                or (subj_l == "mathematics" and any(k in s for k in ("math", "algebra", "equation", "aptitude")))
                 for s in selected_lower
             ):
                 matched.append(lesson)
@@ -807,6 +826,12 @@ def get_lessons_for_selection(
             DISCIPLINE_SAMPLE_LESSONS["Mathematics"],
             DISCIPLINE_SAMPLE_LESSONS["Physics"],
             DISCIPLINE_SAMPLE_LESSONS["Chemistry"],
+        ]
+    if not education_level_id:
+        return [
+            DISCIPLINE_SAMPLE_LESSONS["Mathematics"],
+            DISCIPLINE_SAMPLE_LESSONS["Computer Science"],
+            DISCIPLINE_SAMPLE_LESSONS["Physics"],
         ]
     return [
         DISCIPLINE_SAMPLE_LESSONS["Mathematics"],

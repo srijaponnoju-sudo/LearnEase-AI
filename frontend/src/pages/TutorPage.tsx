@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   BookOpen,
@@ -69,14 +70,26 @@ const MODES = [
 ] as const;
 
 export const TutorPage: React.FC = () => {
-  const { language, setLanguage, notify, t } = useApp();
+  const { profile, language, setLanguage, notify, t } = useApp();
+  const [searchParams] = useSearchParams();
   const [docs, setDocs] = useState<DocItem[]>([]);
   const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<number | undefined>(undefined);
   const [selectedDocId, setSelectedDocId] = useState<number | ''>('');
   const [selectedSubject, setSelectedSubject] = useState<string>('');
-  const [teachingMode, setTeachingMode] = useState<string>('patient');
-  const [question, setQuestion] = useState('');
+  const [teachingMode, setTeachingMode] = useState<string>(profile?.preferred_teaching_mode || 'patient');
+  const [question, setQuestion] = useState(() => searchParams.get('prompt') || '');
+
+  useEffect(() => {
+    const p = searchParams.get('prompt');
+    if (p) setQuestion(p);
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (profile?.preferred_teaching_mode) {
+      setTeachingMode(profile.preferred_teaching_mode);
+    }
+  }, [profile?.preferred_teaching_mode]);
   const [asking, setAsking] = useState(false);
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [renameTitle, setRenameTitle] = useState('');
