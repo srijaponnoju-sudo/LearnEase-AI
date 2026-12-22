@@ -196,6 +196,68 @@ TOPIC_KNOWLEDGE_BASE: Dict[str, Dict[str, Any]] = {
         "check_q": "A price goes from ₹100 up by 20%, then down by 20%. Is the final price ₹100 or ₹96?",
         "next_topic": "Ratios, Proportions & Data Interpretation",
     },
+    "Linear Equations": {
+        "objective": "Solve single-variable linear equations of the form ax + b = c by balancing both sides.",
+        "intro": "A linear equation equates two algebraic expressions of degree 1 (highest power of x is 1).",
+        "prereqs": ["Arithmetic operations", "Signed integers"],
+        "explanation": "Keep the equation balanced like a weighing scale: subtract or add the constant term b on both sides, then divide both sides by the non-zero coefficient a to isolate x.",
+        "analogy": "A two-pan balance scale: whatever weight you add or remove from the left pan must also be added or removed from the right pan.",
+        "steps": [
+            "Start with `3x + 7 = 22`.",
+            "Subtract 7 from both sides: `3x = 22 - 7 = 15`.",
+            "Divide both sides by 3: `x = 15 / 3 = 5`.",
+            "Verify by substitution: `3(5) + 7 = 15 + 7 = 22` (matches RHS!).",
+        ],
+        "examples": [
+            "`2x - 5 = 11` -> add 5 to both sides -> `2x = 16` -> `x = 8`.",
+            "`5x + 10 = 35` -> subtract 10 -> `5x = 25` -> `x = 5`.",
+        ],
+        "visual": "3x + 7 = 22  --(-7)-->  3x = 15  --(/3)-->  x = 5",
+        "guided": "Solve `4x - 3 = 17` step by step and verify by substituting x back.",
+        "independent": "Solve `6x + 4 = 28` and check your answer.",
+        "check_q": "What is the value of x in `2x + 6 = 14`?",
+        "next_topic": "Linear Equations in Two Variables & Graphing Lines",
+    },
+    "Newton's Laws of Motion": {
+        "objective": "Apply Newton's three laws of motion and F = m * a with SI units.",
+        "intro": "Newton's laws describe how forces change the motion of everyday objects, vehicles, and planets.",
+        "prereqs": ["Mass (kg)", "Velocity and Acceleration (m/s^2)"],
+        "explanation": "First Law (Inertia): objects keep their velocity unless a net external force acts. Second Law: net force equals mass times acceleration (`F = m * a`, unit Newton `N`). Third Law: every action force has an equal and opposite reaction force.",
+        "analogy": "Pushing an empty shopping cart vs a full cart with the same force: the lighter cart accelerates faster (`a = F / m`).",
+        "steps": [
+            "Identify mass `m` in kg and acceleration `a` in m/s^2.",
+            "Compute net force `F = m * a` in Newtons (N).",
+            "Check direction: net force and acceleration point in the same direction.",
+        ],
+        "examples": [
+            "A 5 kg object accelerating at 3 m/s^2 experiences `F = 5 * 3 = 15 N`.",
+        ],
+        "visual": "Net Force (F) = Mass (m, kg) × Acceleration (a, m/s^2)",
+        "guided": "If net force is 20 N on a 4 kg block, find acceleration `a`.",
+        "independent": "Explain why passengers lean forward when a bus brakes suddenly (First Law).",
+        "check_q": "What net force is needed to accelerate a 2 kg mass at 6 m/s^2?",
+        "next_topic": "Work, Energy, Power & Conservation of Momentum",
+    },
+    "Atomic Structure": {
+        "objective": "Identify protons, neutrons, electrons, atomic number (Z), and mass number (A).",
+        "intro": "Every element is made of atoms containing a dense central nucleus surrounded by electrons.",
+        "prereqs": ["Matter & elements"],
+        "explanation": "Protons (+1 charge) and neutrons (0 charge) sit inside the nucleus. Electrons (-1 charge) occupy energy shells around the nucleus. Atomic number `Z = protons`, and mass number `A = protons + neutrons`.",
+        "analogy": "Like a tiny solar system where the heavy nucleus sits at the center and light electrons move in shells around it.",
+        "steps": [
+            "Read atomic number `Z` to count protons (and electrons in a neutral atom).",
+            "Subtract `A - Z` to find the number of neutrons.",
+            "Distribute electrons into shells (2, 8, 8...).",
+        ],
+        "examples": [
+            "Carbon-12 (`Z=6, A=12`): 6 protons, 6 electrons, `12 - 6 = 6` neutrons.",
+        ],
+        "visual": "[Nucleus: Protons(+) + Neutrons(0)] <--- Shells: Electrons(-)",
+        "guided": "Find protons, neutrons, and electrons in Sodium (`Z=11, A=23`).",
+        "independent": "Draw or list the shell distribution (2, 8, ...) for Oxygen (`Z=8`).",
+        "check_q": "How many neutrons are in an atom with mass number 14 and atomic number 6?",
+        "next_topic": "Chemical Bonding & Periodic Table Trends",
+    },
 }
 
 

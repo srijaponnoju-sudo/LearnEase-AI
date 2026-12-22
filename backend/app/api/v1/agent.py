@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -48,6 +49,29 @@ async def agent_chat(
     db: Session = Depends(get_db),
 ) -> AgentChatResponse:
     return await learning_agent.handle_message(db, user_id=current_user.id, payload=payload)
+
+
+@router.post("/agent/chat/stream")
+@limiter.limit("30/minute")
+async def agent_chat_stream(
+    request: Request,
+    payload: AgentChatRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> StreamingResponse:
+    """SSE stream for LearnEase AI Agent responses while preserving full persistence & citations."""
+    res = await learning_agent.handle_message(db, user_id=current_user.id, payload=payload)
+
+    async def _event_stream():
+        words = res.answer.split(" ")
+        for idx in range(0, len(words), 10):
+            piece = " ".join(words[idx : idx + 10])
+            if idx + 10 < len(words):
+                piece += " "
+            yield f"data: {json.dumps({'type': 'delta', 'text': piece}, ensure_ascii=False)}\n\n"
+        yield f"data: {json.dumps({'type': 'complete', 'response': res.model_dump(mode='json')}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(_event_stream(), media_type="text/event-stream")
 
 
 @router.get("/agent/tools")

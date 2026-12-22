@@ -74,6 +74,9 @@ backend\.venv\Scripts\python.exe scripts\eval_rag.py --write-report
 # LearnEase AI Agent orchestration & tool evaluation benchmark
 backend\.venv\Scripts\python.exe scripts\eval_agent.py
 
+# Comprehensive 10-category Part 3 evaluation benchmark
+backend\.venv\Scripts\python.exe scripts\eval_comprehensive.py
+
 # Live uvicorn smoke test
 backend\.venv\Scripts\python.exe scripts\smoke_test.py
 

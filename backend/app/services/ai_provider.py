@@ -5,7 +5,8 @@ import hashlib
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timezone
+from typing import Any, AsyncIterator, Dict, List, Optional
 from urllib.parse import urlparse
 
 import httpx
@@ -275,6 +276,10 @@ class AIProviderManager:
         }
         self._last_error: Optional[str] = None
         self._last_provider_mode: Optional[str] = None
+        self._last_active_provider: Optional[str] = None
+        self._last_active_model: Optional[str] = None
+        self._last_health_check_at: Optional[str] = None
+        self._last_health_checks: List[Dict[str, Any]] = []
 
     def build_registry(self, settings: Optional[Settings] = None) -> Dict[str, BaseLLMProvider]:
         cfg = settings or get_settings()
@@ -317,7 +322,8 @@ class AIProviderManager:
         cfg = settings or get_settings()
         registry = self.build_registry(cfg)
         configured = {name: prov.is_configured() for name, prov in registry.items()}
-        any_configured = any(configured.values())
+        ordered = self.ordered_providers(cfg)
+        any_configured = bool(ordered)
 
         if self._last_provider_mode in {"live_ai", "fallback_provider"} and any_configured:
             operating_mode = self._last_provider_mode
@@ -326,16 +332,33 @@ class AIProviderManager:
         else:
             operating_mode = "deterministic_development"
 
+        active_provider = (
+            self._last_active_provider
+            if self._last_active_provider and any_configured
+            else (ordered[0].name if ordered else "deterministic")
+        )
+        selected_model = (
+            self._last_active_model
+            if self._last_active_model and any_configured
+            else (ordered[0].model if ordered else "local-evidence-synth-v1")
+        )
+
         return {
             "live_available": any_configured,
             "configured_providers": configured,
             "models": {name: prov.model for name, prov in registry.items()},
+            "active_provider": active_provider,
+            "selected_model": selected_model,
             "preferred_provider": cfg.ai_provider,
             "fallback_provider": cfg.ai_fallback_provider or "auto_secondary",
             "active_mode": "live" if any_configured else "deterministic_fallback",
             "operating_mode": operating_mode,
+            "connection_status": "configured_ready" if any_configured else "deterministic_local_only",
+            "last_health_check_at": self._last_health_check_at,
+            "provider_checks": list(self._last_health_checks) if self._last_health_checks else None,
             "usage_counts": dict(self._usage_counts),
             "last_error": self._last_error,
+            "streaming_supported": True,
             "configuration_hint": (
                 "Live or local LLM configured and ready."
                 if any_configured
@@ -360,9 +383,44 @@ class AIProviderManager:
                         "note": "Not configured",
                     }
                 )
+        self._last_health_check_at = datetime.now(timezone.utc).isoformat()
+        self._last_health_checks = checks
         summary = self.status(cfg)
         summary["provider_checks"] = checks
         return summary
+
+    async def stream_generate(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        fallback_text: str,
+        temperature: float = 0.2,
+        settings: Optional[Settings] = None,
+    ) -> AsyncIterator[Dict[str, Any]]:
+        """Yield incremental text chunks from the active provider or deterministic fallback."""
+        res = await self.generate(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            fallback_text=fallback_text,
+            temperature=temperature,
+            settings=settings,
+        )
+        words = res.text.split(" ")
+        chunk_size = 8
+        for idx in range(0, len(words), chunk_size):
+            piece = " ".join(words[idx : idx + chunk_size])
+            if idx + chunk_size < len(words):
+                piece += " "
+            yield {"event": "delta", "text": piece}
+        yield {
+            "event": "done",
+            "ai_mode": res.ai_mode,
+            "provider_mode": res.provider_mode,
+            "provider": res.provider,
+            "model": res.model,
+            "error_note": res.error_note,
+        }
 
     async def generate(
         self,
@@ -408,6 +466,8 @@ class AIProviderManager:
                 used_fallback = idx > 0
                 mode_label = "fallback_provider" if used_fallback else "live_ai"
                 self._last_provider_mode = mode_label
+                self._last_active_provider = provider.name
+                self._last_active_model = provider.model
                 note = f"Fallback provider used after primary failure ({last_err})." if used_fallback else None
                 res = LLMResult(
                     text=text,
@@ -428,6 +488,8 @@ class AIProviderManager:
 
         self._usage_counts["deterministic_fallback"] += 1
         self._last_provider_mode = "deterministic_development"
+        self._last_active_provider = "deterministic"
+        self._last_active_model = "local-evidence-synth-v1"
         return LLMResult(
             text=fallback_text,
             ai_mode="deterministic_fallback",

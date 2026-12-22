@@ -46,6 +46,23 @@ export function stopSpeaking(): void {
   }
 }
 
+export function pauseSpeaking(): void {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.speaking) {
+    window.speechSynthesis.pause();
+  }
+}
+
+export function resumeSpeaking(): void {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window && window.speechSynthesis.paused) {
+    window.speechSynthesis.resume();
+  }
+}
+
+export function isSpeechPaused(): boolean {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return false;
+  return Boolean(window.speechSynthesis.paused);
+}
+
 export function startSpeechRecognition(
   lang: string,
   onResult: (transcript: string) => void,
@@ -87,6 +104,10 @@ export function startSpeechRecognition(
     if (transcript) onResult(transcript);
   };
   recognition.onerror = (event) => {
+    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      onError('Microphone permission was denied. Allow microphone access in your browser settings or type your question.');
+      return;
+    }
     onError(`Voice input unavailable (${event.error}). You can continue by typing.`);
   };
   recognition.start();

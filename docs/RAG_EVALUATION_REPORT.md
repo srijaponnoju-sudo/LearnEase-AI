@@ -13,7 +13,7 @@ against `tests/eval_dataset.json` (multi-discipline corpus + 4-chapter sample te
 - **Multi-Section Secondary Recall**: `1.0`
 - **Abstention Accuracy**: `1.0`
 - **Hallucination Rate (False Positive Citations on Unanswerable)**: `0.0`
-- **Average Retrieval Latency**: `273.52 ms`
+- **Average Retrieval Latency**: `249.51 ms`
 
 ## Per-Language Breakdown
 | Language / Mix | Queries | Recall@5 / Abstain | Top-1 / Abstain |

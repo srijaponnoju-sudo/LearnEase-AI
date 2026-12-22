@@ -21,6 +21,10 @@ export const SettingsPage: React.FC = () => {
   const [aiStatus, setAiStatus] = useState<{
     active_mode: string;
     operating_mode?: string;
+    active_provider?: string;
+    selected_model?: string;
+    connection_status?: string;
+    last_health_check_at?: string | null;
     preferred_provider?: string;
     fallback_provider?: string;
     configuration_hint?: string;
@@ -183,6 +187,24 @@ export const SettingsPage: React.FC = () => {
             <strong className="uppercase px-2.5 py-0.5 rounded-full tint-blue text-xs">
               {(aiStatus.operating_mode || aiStatus.active_mode).replace(/_/g, ' ')}
             </strong>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-2 text-xs">
+            <div className="p-2.5 rounded-lg bg-surface-muted border border-[var(--color-border)]">
+              <span className="text-ink-secondary">Active Provider:</span>{' '}
+              <strong className="uppercase">{aiStatus.active_provider || 'deterministic'}</strong>
+            </div>
+            <div className="p-2.5 rounded-lg bg-surface-muted border border-[var(--color-border)]">
+              <span className="text-ink-secondary">Selected Model:</span>{' '}
+              <strong>{aiStatus.selected_model || 'local-evidence-synth-v1'}</strong>
+            </div>
+            <div className="p-2.5 rounded-lg bg-surface-muted border border-[var(--color-border)]">
+              <span className="text-ink-secondary">Connection Status:</span>{' '}
+              <strong>{(aiStatus.connection_status || 'deterministic_local_only').replace(/_/g, ' ')}</strong>
+            </div>
+            <div className="p-2.5 rounded-lg bg-surface-muted border border-[var(--color-border)]">
+              <span className="text-ink-secondary">Last Health Check:</span>{' '}
+              <strong>{aiStatus.last_health_check_at ? new Date(aiStatus.last_health_check_at).toLocaleString() : 'Not run yet'}</strong>
+            </div>
           </div>
           <div className="grid sm:grid-cols-2 gap-2 text-xs text-ink-secondary">
             {Object.entries(aiStatus.configured_providers).map(([name, ok]) => (

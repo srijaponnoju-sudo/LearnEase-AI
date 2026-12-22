@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiRequest } from '../lib/api';
-import { getSpeechCapabilities, speakText, startSpeechRecognition, stopSpeaking } from '../lib/speech';
+import { getSpeechCapabilities, pauseSpeaking, resumeSpeaking, speakText, startSpeechRecognition, stopSpeaking } from '../lib/speech';
 
 interface DocItem {
   id: number;
@@ -192,6 +192,7 @@ export const TutorPage: React.FC = () => {
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [renameTitle, setRenameTitle] = useState('');
   const [speakingId, setSpeakingId] = useState<number | null>(null);
+  const [speechPaused, setSpeechPaused] = useState(false);
   const [listening, setListening] = useState(false);
   const [stopListenFn, setStopListenFn] = useState<(() => void) | null>(null);
 
@@ -380,15 +381,30 @@ export const TutorPage: React.FC = () => {
     if (speakingId === msgId) {
       stopSpeaking();
       setSpeakingId(null);
+      setSpeechPaused(false);
       return;
     }
     const cleanText = text.replace(/```[\s\S]*?```/g, ' Code example shown on screen. ').replace(/[*_`#]+/g, '');
-    const ok = speakText(cleanText, language, () => setSpeakingId(null));
+    const ok = speakText(cleanText, language, () => {
+      setSpeakingId(null);
+      setSpeechPaused(false);
+    });
     if (!ok) {
       notify('Text-to-Speech voice for this language is unavailable in your browser.', 'warning');
       return;
     }
+    setSpeechPaused(false);
     setSpeakingId(msgId);
+  };
+
+  const handleTogglePauseSpeech = () => {
+    if (speechPaused) {
+      resumeSpeaking();
+      setSpeechPaused(false);
+    } else {
+      pauseSpeaking();
+      setSpeechPaused(true);
+    }
   };
 
   const handleFeedback = async (msgId: number, helpful: 1 | -1) => {
@@ -731,14 +747,25 @@ export const TutorPage: React.FC = () => {
                             </span>
                           )}
                           {speechCaps.ttsSupported && (
-                            <button
-                              type="button"
-                              onClick={() => handleReadAloud(m.id, m.content)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-card text-ink-main border border-[var(--color-border)]"
-                            >
-                              {speakingId === m.id ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
-                              {speakingId === m.id ? t.common.stopReading : t.common.readAloud}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleReadAloud(m.id, m.content)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-card text-ink-main border border-[var(--color-border)]"
+                              >
+                                {speakingId === m.id ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                                {speakingId === m.id ? t.common.stopReading : t.common.readAloud}
+                              </button>
+                              {speakingId === m.id && (
+                                <button
+                                  type="button"
+                                  onClick={handleTogglePauseSpeech}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-surface-card text-ink-main border border-[var(--color-border)]"
+                                >
+                                  {speechPaused ? 'Resume' : 'Pause'}
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       )}

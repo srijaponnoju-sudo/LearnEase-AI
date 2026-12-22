@@ -72,7 +72,12 @@ class LearningAgent:
         )
 
         # 3. Load learner profile, topic-specific mastery, misconceptions, and memory
-        requested_lang = payload.language or classified.explicit_target_language
+        inferred_script_lang: Optional[str] = None
+        if classified.detected_language in ("te", "mixed_te_en"):
+            inferred_script_lang = "te"
+        elif classified.detected_language in ("hi", "mixed_hi_en"):
+            inferred_script_lang = "hi"
+        requested_lang = payload.language or classified.explicit_target_language or inferred_script_lang
         ctx = context_manager.load(
             db,
             user_id=user_id,
