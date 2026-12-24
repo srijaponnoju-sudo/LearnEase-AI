@@ -20,13 +20,26 @@ if (-not (Test-Path $EnvFile) -and (Test-Path $EnvExample)) {
 }
 
 if (-not (Test-Path $VenvPython) -or -not (Test-Path $VenvUvicorn)) {
-    Write-Error "Backend virtual environment not found at $BackendDir\.venv. Run one-time backend setup first (see README.md)."
-    exit 1
+    Write-Host "First-time setup: creating Python virtual environment in backend\.venv..." -ForegroundColor Cyan
+    python -m venv (Join-Path $BackendDir ".venv")
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Failed to create Python virtual environment. Please install Python 3.10+ and retry."
+        exit 1
+    }
+    & $VenvPython -m pip install -r (Join-Path $BackendDir "requirements.txt")
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Failed to install backend dependencies from backend\requirements.txt."
+        exit 1
+    }
 }
 
 if (-not (Test-Path $ViteBin)) {
-    Write-Error "Frontend dependencies not installed in $FrontendDir\node_modules. Run: npm --prefix frontend install"
-    exit 1
+    Write-Host "First-time setup: installing frontend dependencies in frontend\node_modules..." -ForegroundColor Cyan
+    npm --prefix $FrontendDir install
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Failed to install frontend dependencies."
+        exit 1
+    }
 }
 
 Write-Host "Applying Alembic database migrations..." -ForegroundColor Cyan
