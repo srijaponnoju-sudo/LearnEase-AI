@@ -23,6 +23,7 @@ const COLUMNS = [
 
 export const MyLearningPage: React.FC = () => {
   const { notify, t } = useApp();
+  const [activeTab, setActiveTab] = useState<'explorer' | 'kanban'>('explorer');
   const [topics, setTopics] = useState<TopicMasteryItem[]>([]);
   const [hanseiTopic, setHanseiTopic] = useState('Photosynthesis');
   const [understood, setUnderstood] = useState('');
@@ -83,17 +84,54 @@ export const MyLearningPage: React.FC = () => {
         </p>
       </div>
 
-      <CurriculumBrowser
-        onLoadSampleChapter={async (stageId, branchName) => {
-          try {
-            const doc = await apiRequest<{ title: string }>(`/documents/demo-seed?stage_id=${stageId}`, { method: 'POST' });
-            notify(`Loaded guide '${doc.title}' for ${branchName}! Open My Library or AI Tutor to study it.`, 'success');
-          } catch (err) {
-            notify(err instanceof ApiError ? err.message : 'Could not load curriculum guide.', 'error');
-          }
-        }}
-      />
+      <div
+        role="tablist"
+        aria-label="My Learning sections"
+        className="flex flex-wrap gap-2 border-b border-[var(--color-border)] pb-3"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'explorer'}
+          onClick={() => setActiveTab('explorer')}
+          className={`px-4 py-2 rounded-xl text-sm font-semibold min-h-[40px] transition-colors ${
+            activeTab === 'explorer'
+              ? 'bg-brand-navy text-white'
+              : 'bg-surface-card border border-[var(--color-border)] hover:border-brand-violet'
+          }`}
+        >
+          1. Curriculum & Official Textbooks
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'kanban'}
+          onClick={() => setActiveTab('kanban')}
+          className={`px-4 py-2 rounded-xl text-sm font-semibold min-h-[40px] transition-colors ${
+            activeTab === 'kanban'
+              ? 'bg-brand-navy text-white'
+              : 'bg-surface-card border border-[var(--color-border)] hover:border-brand-violet'
+          }`}
+        >
+          2. Kanban Board & Hansei Reflection
+        </button>
+      </div>
 
+      {activeTab === 'explorer' && (
+        <CurriculumBrowser
+          onLoadSampleChapter={async (stageId, branchName) => {
+            try {
+              const doc = await apiRequest<{ title: string }>(`/documents/demo-seed?stage_id=${stageId}`, { method: 'POST' });
+              notify(`Loaded guide '${doc.title}' for ${branchName}! Open My Library or AI Tutor to study it.`, 'success');
+            } catch (err) {
+              notify(err instanceof ApiError ? err.message : 'Could not load curriculum guide.', 'error');
+            }
+          }}
+        />
+      )}
+
+      {activeTab === 'kanban' && (
+      <>
       {/* Kanban Board */}
       <section className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Learning Kanban Board">
         {COLUMNS.map((col) => {
@@ -213,6 +251,8 @@ export const MyLearningPage: React.FC = () => {
           </div>
         </form>
       </section>
+      </>
+      )}
     </div>
   );
 };

@@ -941,6 +941,12 @@ def get_lessons_for_selection(
     matched: List[Dict[str, Any]] = []
 
     for lesson in DISCIPLINE_SAMPLE_LESSONS.values():
+        if (
+            education_level_id
+            and education_level_id != "nursery_primary"
+            and lesson.get("education_level_id") == "nursery_primary"
+        ):
+            continue
         if selected_lower:
             subj_l = lesson["subject"].lower()
             if any(
@@ -1040,3 +1046,94 @@ def get_questions_for_selection(
             results = typed
 
     return results
+
+
+OFFICIAL_TEXTBOOK_SOURCES: List[Dict[str, Any]] = [
+    {
+        "stages": ["nursery_primary", "school_6_10"],
+        "boards": ["cbse", "ncert", "icse"],
+        "source_name": "NCERT Official Textbook Portal",
+        "official_url": "https://ncert.nic.in/textbook.php",
+        "license_type": "NCERT Copyright — Free official viewing/download for personal study",
+        "auto_download_allowed": False,
+        "instruction": "Open the official NCERT portal, download your chapter PDF, and upload it in My Library for private AI study.",
+    },
+    {
+        "stages": ["nursery_primary", "school_6_10"],
+        "boards": ["telangana", "ssc", "scert", "state"],
+        "source_name": "Telangana SCERT Official Textbook Portal",
+        "official_url": "https://scert.telangana.gov.in/",
+        "license_type": "Telangana SCERT — Official State Board portal for personal study",
+        "auto_download_allowed": False,
+        "instruction": "Open the official SCERT portal, download your textbook PDF, and upload it in My Library for private study.",
+    },
+    {
+        "stages": ["intermediate"],
+        "boards": ["tsbie", "apbie", "inter", "mpc", "bipc", "cec", "mec"],
+        "source_name": "TSBIE / NCERT Official Intermediate Resources",
+        "official_url": "https://tsbie.cgg.gov.in/",
+        "license_type": "Official Board Portal — Personal educational use only",
+        "auto_download_allowed": False,
+        "instruction": "Open the official Intermediate board portal (or NCERT for MPC/BiPC) and upload your PDF in My Library.",
+    },
+    {
+        "stages": ["diploma"],
+        "boards": ["sbtet", "polytechnic", "diploma"],
+        "source_name": "SBTET Telangana / NITTTR Official Polytechnic Portal",
+        "official_url": "https://sbtet.telangana.gov.in/",
+        "license_type": "Official Polytechnic Board Portal — Personal study only",
+        "auto_download_allowed": False,
+        "instruction": "Open the official SBTET portal for syllabus/materials and upload your PDFs privately in My Library.",
+    },
+    {
+        "stages": ["btech"],
+        "boards": ["jntuh", "jntuk", "ou", "aicte", "nptel", "btech"],
+        "source_name": "NPTEL / SWAYAM Open Engineering Courseware",
+        "official_url": "https://nptel.ac.in/",
+        "license_type": "CC BY-SA (where specified by NPTEL course) — Open official portal",
+        "auto_download_allowed": False,
+        "instruction": "Open NPTEL/SWAYAM for free university lectures and notes, then upload any permitted PDF in My Library.",
+    },
+]
+
+
+def get_official_textbook_links(
+    *,
+    stage_id: str = "",
+    board: str = "",
+    subject: str = "",
+) -> List[Dict[str, Any]]:
+    """Return official government/university textbook links and honest licensing metadata."""
+    s_low = (stage_id or "").lower().strip()
+    b_low = (board or "").lower().strip()
+    matches: List[Dict[str, Any]] = []
+
+    for src in OFFICIAL_TEXTBOOK_SOURCES:
+        stage_ok = not s_low or s_low in src["stages"]
+        board_ok = not b_low or any(bk in b_low or b_low in bk for bk in src["boards"])
+        if stage_ok and board_ok:
+            matches.append(
+                {
+                    "source_name": src["source_name"],
+                    "official_url": src["official_url"],
+                    "license_type": src["license_type"],
+                    "auto_download_allowed": src["auto_download_allowed"],
+                    "instruction": src["instruction"],
+                    "subject": subject or "General",
+                }
+            )
+
+    if not matches:
+        for src in OFFICIAL_TEXTBOOK_SOURCES:
+            if not s_low or s_low in src["stages"]:
+                matches.append(
+                    {
+                        "source_name": src["source_name"],
+                        "official_url": src["official_url"],
+                        "license_type": src["license_type"],
+                        "auto_download_allowed": src["auto_download_allowed"],
+                        "instruction": src["instruction"],
+                        "subject": subject or "General",
+                    }
+                )
+    return matches

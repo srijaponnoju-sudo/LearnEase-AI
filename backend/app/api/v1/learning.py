@@ -50,6 +50,7 @@ from app.services.knowledge_graph import export_graph_with_mastery
 from app.services.curriculum_catalog import (
     get_legacy_compatible_catalog,
     get_lessons_for_selection,
+    get_official_textbook_links,
     get_questions_for_selection,
     get_stage_for_education_level,
 )
@@ -67,6 +68,7 @@ def get_curriculum_catalog() -> list:
 @router.get("/curriculum/subject-detail")
 def get_curriculum_subject_detail(
     stage_id: str = "",
+    board: str = "",
     subject: str = "",
     db: Session = Depends(get_db),
 ) -> dict:
@@ -133,8 +135,10 @@ def get_curriculum_subject_detail(
 
     return {
         "stage_id": stage_id,
+        "board": board,
         "subject": subject,
         "chapters": chapters,
+        "official_resources": get_official_textbook_links(stage_id=stage_id, board=board, subject=subject),
         "practice_question_count": len(questions) + sum(1 for cc in approved_custom if cc.sample_question),
         "has_curated_content": len(chapters) > 0,
     }
