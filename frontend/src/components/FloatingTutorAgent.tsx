@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Bot,
   Copy,
@@ -12,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { apiRequest } from '../lib/api';
+import { apiRequest, ApiError } from '../lib/api';
 
 interface ChatCitation {
   document_id: number;
@@ -51,7 +52,8 @@ export function triggerContextualTutor(detail: {
 }
 
 export const FloatingTutorAgent: React.FC = () => {
-  const { language, setLanguage, notify } = useApp();
+  const { language, setLanguage, notify, t } = useApp();
+  const location = useLocation();
   const [open, setOpen] = useState(false);
   const [sessions, setSessions] = useState<ChatSessionItem[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
@@ -78,6 +80,15 @@ export const FloatingTutorAgent: React.FC = () => {
 
   useEffect(() => {
     if (open) void loadSessions();
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [open]);
 
   const sendMessage = async (promptOverride?: string, subjOverride?: string, docOverride?: number | null) => {
@@ -108,8 +119,12 @@ export const FloatingTutorAgent: React.FC = () => {
       });
       setActiveSessionId(res.session_id);
       await loadSessions();
-    } catch {
-      setErrorMsg('Could not reach LearnEase AI Tutor. Check your connection or open Offline Learning.');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not reach LearnEase AI Tutor. Check your connection or open Offline Learning.',
+      );
     } finally {
       setSending(false);
     }
@@ -140,41 +155,62 @@ export const FloatingTutorAgent: React.FC = () => {
 
   const handleRename = async () => {
     if (!activeSessionId || !renameText.trim()) return;
-    await apiRequest(`/tutor/sessions/${activeSessionId}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ title: renameText.trim() }),
-    });
-    setRenaming(false);
-    void loadSessions();
+    try {
+      await apiRequest(`/tutor/sessions/${activeSessionId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title: renameText.trim() }),
+      });
+      setRenaming(false);
+      void loadSessions();
+    } catch {
+      notify('Could not rename session.', 'error');
+    }
   };
 
   const handleClear = async () => {
     if (!activeSessionId) return;
-    await apiRequest(`/tutor/sessions/${activeSessionId}/messages`, { method: 'DELETE' });
-    notify('Conversation cleared.', 'info');
-    void loadSessions();
+    try {
+      await apiRequest(`/tutor/sessions/${activeSessionId}/messages`, { method: 'DELETE' });
+      notify('Conversation cleared.', 'info');
+      void loadSessions();
+    } catch {
+      notify('Could not clear conversation.', 'error');
+    }
   };
 
   const handleDelete = async () => {
     if (!activeSessionId) return;
-    await apiRequest(`/tutor/sessions/${activeSessionId}`, { method: 'DELETE' });
-    setActiveSessionId(null);
-    notify('Conversation deleted.', 'info');
-    void loadSessions();
+    try {
+      await apiRequest(`/tutor/sessions/${activeSessionId}`, { method: 'DELETE' });
+      setActiveSessionId(null);
+      notify('Conversation deleted.', 'info');
+      void loadSessions();
+    } catch {
+      notify('Could not delete conversation.', 'error');
+    }
   };
 
   const handleFeedback = async (msgId: number, val: 1 | -1) => {
-    await apiRequest(`/tutor/messages/${msgId}/feedback`, {
-      method: 'POST',
-      body: JSON.stringify({ helpful: val }),
-    });
-    void loadSessions();
+    try {
+      await apiRequest(`/tutor/messages/${msgId}/feedback`, {
+        method: 'POST',
+        body: JSON.stringify({ helpful: val }),
+      });
+      void loadSessions();
+    } catch {
+      notify('Could not save feedback.', 'warning');
+    }
   };
 
   const retryLast = () => {
     const lastUser = [...(activeSession?.messages || [])].reverse().find((m) => m.role === 'user');
     if (lastUser) void sendMessage(lastUser.content);
   };
+
+  // Avoid covering the full-page AI Tutor input bar when already on /tutor
+  if (location.pathname === '/tutor' && !open) {
+    return null;
+  }
 
   return (
     <>
@@ -183,23 +219,24 @@ export const FloatingTutorAgent: React.FC = () => {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open LearnEase AI Tutor assistant"
-          className="fixed bottom-20 lg:bottom-6 right-5 z-40 inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-brand-blue text-white shadow-xl hover:opacity-95 font-semibold text-sm"
+          className="fixed bottom-[4.5rem] lg:bottom-6 right-4 z-40 inline-flex items-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2.5 rounded-2xl bg-brand-blue text-white shadow-xl hover:opacity-95 font-semibold text-xs sm:text-sm"
         >
-          <Bot className="w-5 h-5" />
-          <span className="hidden sm:inline">LearnEase AI Tutor</span>
+          <Bot className="w-5 h-5" aria-hidden="true" />
+          <span className="hidden sm:inline">{t.common.tutorAssistant || t.nav.tutor}</span>
         </button>
       )}
 
       {open && (
         <section
+          role="dialog"
           aria-label="LearnEase AI Tutor floating assistant"
-          className="fixed bottom-20 lg:bottom-5 right-3 sm:right-5 z-50 w-[94vw] sm:w-[420px] max-h-[78vh] card-surface shadow-2xl flex flex-col overflow-hidden"
+          className="fixed bottom-[4.5rem] lg:bottom-5 right-2 sm:right-5 z-50 w-[calc(100vw-1rem)] max-w-[420px] max-h-[75vh] card-surface shadow-2xl flex flex-col overflow-hidden"
         >
           {/* Header */}
           <div className="px-4 py-3 border-b border-[var(--color-border)] bg-brand-navy text-white flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <Bot className="w-4 h-4 text-teal-300 shrink-0" />
-              <span className="font-bold text-sm truncate">LearnEase AI Tutor</span>
+              <Bot className="w-4 h-4 text-teal-300 shrink-0" aria-hidden="true" />
+              <span className="font-bold text-sm truncate">LearnEase {t.nav.tutor}</span>
             </div>
             <div className="flex items-center gap-1">
               <button
@@ -210,7 +247,7 @@ export const FloatingTutorAgent: React.FC = () => {
                 }}
                 title="New conversation"
                 aria-label="New conversation"
-                className="p-1.5 rounded-lg hover:bg-white/15"
+                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-white/15"
               >
                 <MessageSquarePlus className="w-4 h-4" />
               </button>
@@ -219,7 +256,7 @@ export const FloatingTutorAgent: React.FC = () => {
                 onClick={() => setOpen(false)}
                 title="Minimize assistant"
                 aria-label="Close LearnEase AI Tutor"
-                className="p-1.5 rounded-lg hover:bg-white/15"
+                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-white/15"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -233,7 +270,7 @@ export const FloatingTutorAgent: React.FC = () => {
                 aria-label="Select chat session"
                 value={activeSessionId ?? ''}
                 onChange={(e) => setActiveSessionId(e.target.value ? Number(e.target.value) : null)}
-                className="flex-1 px-2 py-1 rounded-lg border text-xs truncate"
+                className="flex-1 min-h-[36px] px-2 py-1 rounded-lg border text-xs truncate"
               >
                 <option value="">+ New Chat Session</option>
                 {sessions.map((s) => (
@@ -252,7 +289,7 @@ export const FloatingTutorAgent: React.FC = () => {
                     }}
                     title="Rename conversation"
                     aria-label="Rename conversation"
-                    className="p-1.5 rounded-lg border border-[var(--color-border)] bg-surface-card"
+                    className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg border border-[var(--color-border)] bg-surface-card"
                   >
                     <Edit2 className="w-3.5 h-3.5" />
                   </button>
@@ -261,7 +298,7 @@ export const FloatingTutorAgent: React.FC = () => {
                     onClick={() => void handleClear()}
                     title="Clear messages"
                     aria-label="Clear messages"
-                    className="p-1.5 rounded-lg border border-[var(--color-border)] bg-surface-card"
+                    className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg border border-[var(--color-border)] bg-surface-card"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                   </button>
@@ -270,7 +307,7 @@ export const FloatingTutorAgent: React.FC = () => {
                     onClick={() => void handleDelete()}
                     title="Delete session"
                     aria-label="Delete session"
-                    className="p-1.5 rounded-lg border border-[var(--color-border)] bg-surface-card text-status-error"
+                    className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg border border-[var(--color-border)] bg-surface-card text-status-error"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -283,15 +320,15 @@ export const FloatingTutorAgent: React.FC = () => {
                 <input
                   value={renameText}
                   onChange={(e) => setRenameText(e.target.value)}
-                  className="flex-1 px-2 py-1 rounded border text-xs"
+                  className="flex-1 min-h-[36px] px-2 py-1 rounded border text-xs"
                   placeholder="New chat title"
                 />
                 <button
                   type="button"
                   onClick={() => void handleRename()}
-                  className="px-2.5 py-1 rounded bg-brand-blue text-white font-semibold"
+                  className="px-3 py-1 rounded bg-brand-blue text-white font-semibold min-h-[36px]"
                 >
-                  Save
+                  {t.common.save}
                 </button>
               </div>
             )}
@@ -301,7 +338,7 @@ export const FloatingTutorAgent: React.FC = () => {
                 aria-label="Assistant language"
                 value={language}
                 onChange={(e) => setLanguage(e.target.value as 'te' | 'en' | 'hi')}
-                className="px-2 py-1 rounded-lg border text-xs"
+                className="min-h-[36px] px-2 py-1 rounded-lg border text-xs"
               >
                 <option value="te">తెలుగు (TE)</option>
                 <option value="en">English (EN)</option>
@@ -311,7 +348,7 @@ export const FloatingTutorAgent: React.FC = () => {
                 aria-label="Teaching personality"
                 value={teachingMode}
                 onChange={(e) => setTeachingMode(e.target.value)}
-                className="px-2 py-1 rounded-lg border text-xs"
+                className="min-h-[36px] px-2 py-1 rounded-lg border text-xs"
               >
                 <option value="patient">Patient Teacher</option>
                 <option value="visual">Visual Explainer</option>
@@ -323,9 +360,9 @@ export const FloatingTutorAgent: React.FC = () => {
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-[220px]">
+          <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-[200px]">
             {!activeSession || activeSession.messages.length === 0 ? (
-              <div className="py-8 text-center text-xs text-ink-secondary space-y-1.5">
+              <div className="empty-state-box text-xs space-y-1.5">
                 <p className="font-semibold">Ask LearnEase AI Tutor anything about your active subjects.</p>
                 <p>Answers cite verified pages and clearly state when source evidence is missing.</p>
               </div>
@@ -361,7 +398,7 @@ export const FloatingTutorAgent: React.FC = () => {
                           notify('Copied response.', 'info');
                         }}
                         aria-label="Copy response"
-                        className="inline-flex items-center gap-1 hover:text-ink-main"
+                        className="inline-flex items-center gap-1 hover:text-ink-main min-h-[32px] px-1"
                       >
                         <Copy className="w-3 h-3" /> Copy
                       </button>
@@ -369,7 +406,9 @@ export const FloatingTutorAgent: React.FC = () => {
                         type="button"
                         onClick={() => void handleFeedback(m.id, 1)}
                         aria-label="Helpful"
-                        className={m.helpful_feedback === 1 ? 'text-status-success font-bold' : 'hover:text-ink-main'}
+                        className={`min-w-[32px] min-h-[32px] inline-flex items-center justify-center ${
+                          m.helpful_feedback === 1 ? 'text-status-success font-bold' : 'hover:text-ink-main'
+                        }`}
                       >
                         <ThumbsUp className="w-3 h-3" />
                       </button>
@@ -377,7 +416,9 @@ export const FloatingTutorAgent: React.FC = () => {
                         type="button"
                         onClick={() => void handleFeedback(m.id, -1)}
                         aria-label="Not helpful"
-                        className={m.helpful_feedback === -1 ? 'text-status-error font-bold' : 'hover:text-ink-main'}
+                        className={`min-w-[32px] min-h-[32px] inline-flex items-center justify-center ${
+                          m.helpful_feedback === -1 ? 'text-status-error font-bold' : 'hover:text-ink-main'
+                        }`}
                       >
                         <ThumbsDown className="w-3 h-3" />
                       </button>
@@ -385,7 +426,7 @@ export const FloatingTutorAgent: React.FC = () => {
                         type="button"
                         onClick={retryLast}
                         aria-label="Retry response"
-                        className="inline-flex items-center gap-1 hover:text-ink-main ml-auto"
+                        className="inline-flex items-center gap-1 hover:text-ink-main ml-auto min-h-[32px] px-1"
                       >
                         <RefreshCw className="w-3 h-3" /> Retry
                       </button>
@@ -414,13 +455,13 @@ export const FloatingTutorAgent: React.FC = () => {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask in తెలుగు, हिन्दी, or English..."
-              className="flex-1 px-3 py-2 rounded-xl border text-xs"
+              className="flex-1 min-h-[44px] px-3 py-2 rounded-xl border text-xs"
             />
             <button
               type="submit"
               disabled={sending || !input.trim()}
               aria-label="Send message"
-              className="px-3.5 py-2 rounded-xl bg-brand-blue text-white text-xs font-semibold disabled:opacity-50"
+              className="min-w-[44px] min-h-[44px] px-3.5 py-2 rounded-xl bg-brand-blue text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center"
             >
               {sending ? '...' : <Send className="w-4 h-4" />}
             </button>

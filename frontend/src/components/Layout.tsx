@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Accessibility,
@@ -13,6 +13,7 @@ import {
   LogOut,
   Menu,
   MessageSquareText,
+  Search,
   Settings,
   Sparkles,
   Wifi,
@@ -26,57 +27,122 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 
 export const Layout: React.FC = () => {
   const { user, profile, language, setLanguage, t, isOnline, pendingSyncCount, syncNow, logout, toasts } = useApp();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('learnease_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const navigate = useNavigate();
 
-  const navGroups = [
-    {
-      heading: 'Learn',
-      items: [
-        { to: '/dashboard', label: t.nav.home, icon: Home },
-        { to: '/my-learning', label: t.nav.myLearning, icon: GraduationCap },
-        { to: '/tutor', label: t.nav.tutor, icon: MessageSquareText },
-        { to: '/library', label: t.nav.library, icon: Library },
-      ],
-    },
-    {
-      heading: 'Practise & Play',
-      items: [
-        { to: '/practice', label: t.nav.practice, icon: Sparkles },
-        { to: '/games', label: t.nav.games, icon: Gamepad2 },
-      ],
-    },
-    {
-      heading: 'Plan & Track',
-      items: [
-        { to: '/intelligence', label: t.nav.intelligence, icon: Brain },
-        { to: '/revision', label: t.nav.revision, icon: CalendarClock },
-        { to: '/analytics', label: t.nav.analytics, icon: BarChart3 },
-      ],
-    },
-    {
-      heading: 'System & Space',
-      items: [
-        { to: '/offline', label: t.nav.offline, icon: BookOpen },
-        { to: '/accessibility', label: t.nav.accessibility, icon: Accessibility },
-        { to: '/teacher', label: t.nav.teacher, icon: GraduationCap },
-        { to: '/settings', label: t.nav.settings, icon: Settings },
-      ],
-    },
-  ];
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('learnease_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+        setSearchOpen(false);
+      }
+    };
+    const onClickOutside = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    document.addEventListener('mousedown', onClickOutside);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('mousedown', onClickOutside);
+    };
+  }, []);
+
+  const navGroups = useMemo(
+    () => [
+      {
+        heading: t.common.groupLearn || 'Learn',
+        items: [
+          { to: '/dashboard', label: t.nav.home, icon: Home },
+          { to: '/my-learning', label: t.nav.myLearning, icon: GraduationCap },
+          { to: '/tutor', label: t.nav.tutor, icon: MessageSquareText },
+          { to: '/library', label: t.nav.library, icon: Library },
+        ],
+      },
+      {
+        heading: t.common.groupPractise || 'Practise & Play',
+        items: [
+          { to: '/practice', label: t.nav.practice, icon: Sparkles },
+          { to: '/games', label: t.nav.games, icon: Gamepad2 },
+        ],
+      },
+      {
+        heading: t.common.groupPlan || 'Plan & Track',
+        items: [
+          { to: '/intelligence', label: t.nav.intelligence, icon: Brain },
+          { to: '/revision', label: t.nav.revision, icon: CalendarClock },
+          { to: '/analytics', label: t.nav.analytics, icon: BarChart3 },
+        ],
+      },
+      {
+        heading: t.common.groupSystem || 'System & Space',
+        items: [
+          { to: '/offline', label: t.nav.offline, icon: BookOpen },
+          { to: '/accessibility', label: t.nav.accessibility, icon: Accessibility },
+          { to: '/teacher', label: t.nav.teacher, icon: GraduationCap },
+          { to: '/settings', label: t.nav.settings, icon: Settings },
+        ],
+      },
+    ],
+    [t],
+  );
+
+  const allNavItems = useMemo(() => navGroups.flatMap((g) => g.items), [navGroups]);
+
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return allNavItems.slice(0, 5);
+    return allNavItems.filter((item) => item.label.toLowerCase().includes(q) || item.to.toLowerCase().includes(q));
+  }, [allNavItems, searchQuery]);
 
   const mobileBottomItems = [
     { to: '/dashboard', label: t.nav.home, icon: Home },
+    { to: '/my-learning', label: t.nav.myLearning, icon: GraduationCap },
     { to: '/tutor', label: t.nav.tutor, icon: MessageSquareText },
+    { to: '/library', label: t.nav.library, icon: Library },
     { to: '/practice', label: t.nav.practice, icon: Sparkles },
-    { to: '/games', label: t.nav.games, icon: Gamepad2 },
-    { to: '/offline', label: t.nav.offline, icon: BookOpen },
   ];
 
   const handleLogout = () => {
     logout();
     navigate('/auth');
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) return;
+    if (searchMatches.length > 0) {
+      navigate(searchMatches[0].to);
+    } else {
+      navigate(`/tutor?prompt=${encodeURIComponent(q)}`);
+    }
+    setSearchOpen(false);
+    setSearchQuery('');
   };
 
   return (
@@ -88,14 +154,14 @@ export const Layout: React.FC = () => {
         Skip to main content
       </a>
 
-      {/* Top Glass Header */}
+      {/* Top Header */}
       <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-surface-card/95 backdrop-blur">
-        <div className="flex items-center justify-between px-3 sm:px-5 h-16 gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center justify-between px-2.5 sm:px-5 h-16 gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="lg:hidden p-2 rounded-xl border border-[var(--color-border)] hover:bg-surface-muted"
+              className="lg:hidden min-w-[40px] min-h-[40px] sm:min-w-[44px] sm:min-h-[44px] inline-flex items-center justify-center rounded-xl border border-[var(--color-border)] hover:bg-surface-muted shrink-0"
               aria-label="Toggle navigation menu"
               aria-expanded={mobileMenuOpen}
             >
@@ -103,38 +169,106 @@ export const Layout: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setSidebarCollapsed((v) => !v)}
-              className="hidden lg:inline-flex p-2 rounded-xl border border-[var(--color-border)] hover:bg-surface-muted"
+              onClick={toggleSidebar}
+              className="hidden lg:inline-flex min-w-[44px] min-h-[44px] items-center justify-center rounded-xl border border-[var(--color-border)] hover:bg-surface-muted shrink-0"
               aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!sidebarCollapsed}
             >
               <Menu className="w-5 h-5" />
             </button>
 
-            <div className="flex items-center gap-2.5 min-w-0">
-              <img src="/icons/learnease-icon.svg" alt="" className="w-9 h-9 rounded-xl shrink-0 shadow-sm" />
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <img src="/icons/learnease-icon.svg" alt="" className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl shrink-0 shadow-sm" />
               <div className="min-w-0">
-                <div className="font-bold text-base tracking-tight truncate">LearnEase AI</div>
+                <div className="font-bold text-xs sm:text-base tracking-tight truncate">LearnEase AI</div>
                 <div className="hidden xl:block text-[11px] text-ink-secondary truncate">{t.tagline}</div>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            {/* Global Light / Dark / High Contrast Switcher */}
+          {/* Global Search (Desktop & Tablet) */}
+          <div ref={searchBoxRef} className="hidden md:block relative flex-1 max-w-sm mx-2">
+            <form onSubmit={handleSearchSubmit} role="search" aria-label="Global navigation search">
+              <label htmlFor="global-search-input" className="sr-only">
+                {t.common.searchPlaceholder || 'Search pages or ask AI Tutor...'}
+              </label>
+              <div className="relative">
+                <Search className="w-4 h-4 text-ink-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <input
+                  id="global-search-input"
+                  type="search"
+                  value={searchQuery}
+                  onFocus={() => setSearchOpen(true)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setSearchOpen(true);
+                  }}
+                  placeholder={t.common.searchPlaceholder || 'Search pages or ask AI Tutor...'}
+                  className="w-full min-h-[40px] pl-9 pr-3 py-1.5 rounded-xl border text-xs sm:text-sm"
+                />
+              </div>
+            </form>
+            {searchOpen && (
+              <div
+                className="absolute left-0 right-0 mt-1.5 card-surface p-2 shadow-xl z-50 space-y-1 max-h-72 overflow-y-auto"
+                role="listbox"
+                aria-label="Search suggestions"
+              >
+                {searchMatches.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.to}
+                      type="button"
+                      onClick={() => {
+                        navigate(item.to);
+                        setSearchOpen(false);
+                        setSearchQuery('');
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs sm:text-sm hover:bg-surface-muted min-h-[40px]"
+                    >
+                      <Icon className="w-4 h-4 text-brand-blue shrink-0" aria-hidden="true" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+                {searchQuery.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const q = searchQuery.trim();
+                      setSearchOpen(false);
+                      setSearchQuery('');
+                      navigate(`/tutor?prompt=${encodeURIComponent(q)}`);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left text-xs sm:text-sm tint-blue text-brand-blue font-semibold min-h-[40px]"
+                  >
+                    <MessageSquareText className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {t.common.askTutorPrefix || 'Ask AI Tutor:'} “{searchQuery.trim()}”
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             <ThemeSwitcher compact />
 
-            {/* Connectivity Status */}
+            {/* Online / Offline Badge (Visible on all screen sizes including 360px) */}
             <div
-              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium border border-[var(--color-border)] bg-surface-muted"
+              className="inline-flex items-center gap-1 px-1.5 sm:px-2.5 min-h-[38px] sm:min-h-[40px] rounded-xl text-[11px] sm:text-xs font-medium border border-[var(--color-border)] bg-surface-muted"
               role="status"
               aria-live="polite"
+              title={isOnline ? t.common.online : t.common.offline}
             >
               {isOnline ? (
-                <Wifi className="w-3.5 h-3.5 text-status-success" aria-hidden="true" />
+                <Wifi className="w-3.5 h-3.5 text-status-success shrink-0" aria-hidden="true" />
               ) : (
-                <WifiOff className="w-3.5 h-3.5 text-status-warning" aria-hidden="true" />
+                <WifiOff className="w-3.5 h-3.5 text-status-warning shrink-0" aria-hidden="true" />
               )}
-              <span>{isOnline ? t.common.online : t.common.offline}</span>
+              <span className="hidden sm:inline">{isOnline ? t.common.online : t.common.offline}</span>
               {pendingSyncCount > 0 && (
                 <button
                   type="button"
@@ -154,7 +288,7 @@ export const Layout: React.FC = () => {
               id="global-lang-select"
               value={language}
               onChange={(e) => setLanguage(e.target.value as LangCode)}
-              className="px-2.5 py-1.5 rounded-xl border border-[var(--color-border)] text-xs sm:text-sm font-medium"
+              className="min-h-[38px] sm:min-h-[40px] px-1 sm:px-2.5 py-1 rounded-xl border border-[var(--color-border)] text-[11px] sm:text-sm font-medium max-w-[74px] sm:max-w-none"
               aria-label="Language"
             >
               <option value="te">తెలుగు (TE)</option>
@@ -171,7 +305,7 @@ export const Layout: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="p-2 rounded-xl border border-[var(--color-border)] hover:bg-surface-muted text-ink-secondary hover:text-status-error"
+                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl border border-[var(--color-border)] hover:bg-surface-muted text-ink-secondary hover:text-status-error"
                   aria-label={t.common.signOut}
                   title={t.common.signOut}
                 >
@@ -184,9 +318,9 @@ export const Layout: React.FC = () => {
       </header>
 
       <div className="flex flex-1 min-h-0">
-        {/* Desktop Grouped Sidebar */}
+        {/* Desktop Grouped Sticky Sidebar (never clipped at any zoom/height) */}
         <aside
-          className={`hidden lg:flex flex-col border-r border-[var(--color-border)] bg-surface-card transition-all ${
+          className={`hidden lg:flex flex-col sticky top-16 h-[calc(100vh-4rem)] shrink-0 border-r border-[var(--color-border)] bg-surface-card transition-all ${
             sidebarCollapsed ? 'w-16' : 'w-64'
           }`}
           aria-label="Primary navigation"
@@ -207,7 +341,7 @@ export const Layout: React.FC = () => {
                       to={item.to}
                       end={item.to === '/'}
                       className={({ isActive }) =>
-                        `flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors ${
+                        `flex items-center gap-3 px-3 min-h-[44px] py-2 rounded-xl text-sm font-medium transition-colors ${
                           isActive
                             ? 'bg-brand-blue text-white shadow-sm'
                             : 'text-ink-main hover:bg-surface-muted'
@@ -225,7 +359,7 @@ export const Layout: React.FC = () => {
           </nav>
         </aside>
 
-        {/* Mobile Drawer */}
+        {/* Mobile Drawer (includes Global Search on phones) */}
         {mobileMenuOpen && (
           <div className="fixed inset-0 z-40 lg:hidden flex">
             <div
@@ -242,12 +376,30 @@ export const Layout: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="p-2 rounded-xl hover:bg-surface-muted"
+                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl hover:bg-surface-muted"
                   aria-label="Close navigation menu"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
+
+              <form
+                onSubmit={(e) => {
+                  handleSearchSubmit(e);
+                  setMobileMenuOpen(false);
+                }}
+                role="search"
+                aria-label="Mobile global search"
+              >
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={t.common.searchPlaceholder || 'Search pages or ask AI Tutor...'}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl border text-xs"
+                />
+              </form>
+
               {navGroups.map((group) => (
                 <div key={group.heading} className="space-y-1">
                   <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-ink-secondary">
@@ -262,7 +414,7 @@ export const Layout: React.FC = () => {
                         end={item.to === '/'}
                         onClick={() => setMobileMenuOpen(false)}
                         className={({ isActive }) =>
-                          `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium ${
+                          `flex items-center gap-3 px-3 min-h-[44px] py-2 rounded-xl text-sm font-medium ${
                             isActive ? 'bg-brand-blue text-white' : 'hover:bg-surface-muted'
                           }`
                         }
@@ -281,7 +433,7 @@ export const Layout: React.FC = () => {
                     setMobileMenuOpen(false);
                     handleLogout();
                   }}
-                  className="mt-2 flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium text-status-error hover:bg-surface-muted"
+                  className="mt-2 flex items-center gap-3 px-3 min-h-[44px] py-2 rounded-xl text-sm font-medium text-status-error hover:bg-surface-muted"
                 >
                   <LogOut className="w-4 h-4" />
                   <span>{t.common.signOut}</span>
@@ -291,8 +443,8 @@ export const Layout: React.FC = () => {
           </div>
         )}
 
-        {/* Main Content Workspace */}
-        <main id="main-workspace" className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-10 overflow-x-hidden">
+        {/* Main Content Workspace (extra bottom padding prevents floating button / bottom bar overlap) */}
+        <main id="main-workspace" className="flex-1 min-w-0 p-3.5 sm:p-6 lg:p-8 pb-28 lg:pb-24 overflow-x-hidden">
           <div className="max-w-6xl mx-auto">
             <Outlet />
           </div>
@@ -312,7 +464,7 @@ export const Layout: React.FC = () => {
               to={item.to}
               end={item.to === '/'}
               className={({ isActive }) =>
-                `flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium px-1 ${
+                `flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium px-1 min-h-[44px] ${
                   isActive ? 'text-brand-blue font-semibold' : 'text-ink-secondary'
                 }`
               }
@@ -328,7 +480,7 @@ export const Layout: React.FC = () => {
       <FloatingTutorAgent />
 
       {/* Accessible Toast Region */}
-      <div className="fixed bottom-20 lg:bottom-4 right-4 z-50 space-y-2 max-w-sm" aria-live="polite">
+      <div className="fixed bottom-20 lg:bottom-20 right-4 z-50 space-y-2 max-w-sm" aria-live="polite">
         {toasts.map((toast) => (
           <div
             key={toast.id}
