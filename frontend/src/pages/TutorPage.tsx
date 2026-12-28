@@ -118,6 +118,24 @@ interface MessageMetadata {
     attempt_count: number;
     active_difficulty: number;
   };
+  verification?: {
+    math?: {
+      detected?: boolean;
+      verified?: boolean;
+      kind?: string;
+      input?: string;
+      computed_result?: string;
+      explanation?: string;
+      error?: string | null;
+    };
+    code?: {
+      executed?: boolean;
+      ok?: boolean;
+      stdout?: string;
+      stderr?: string;
+      blocked_reason?: string | null;
+    };
+  } | null;
   follow_up_question?: string | null;
   suggestions?: ActionSuggestion[];
 }
@@ -984,6 +1002,51 @@ export const TutorPage: React.FC = () => {
                             </div>
                           );
                         })}
+                      </div>
+                    )}
+
+                    {/* Safe Math & Code Verification */}
+                    {meta?.verification && (
+                      <div className="pt-2 border-t border-[var(--color-border)] space-y-2">
+                        <div className="text-xs font-bold uppercase tracking-wide text-brand-teal flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4" /> Verified Math &amp; Safe Code Execution
+                        </div>
+                        {meta.verification.math && (
+                          <div className="p-2.5 rounded-xl bg-surface-card border border-[var(--color-border)] text-xs space-y-1">
+                            <div className="font-semibold">
+                              {meta.verification.math.verified ? 'Verified Result:' : 'Math Check:'}{' '}
+                              <span className="text-brand-teal">{meta.verification.math.computed_result || meta.verification.math.error}</span>
+                            </div>
+                            {meta.verification.math.explanation && (
+                              <div className="text-ink-secondary">{meta.verification.math.explanation}</div>
+                            )}
+                          </div>
+                        )}
+                        {meta.verification.code && (
+                          <div className="p-2.5 rounded-xl bg-surface-card border border-[var(--color-border)] text-xs space-y-1">
+                            {meta.verification.code.blocked_reason ? (
+                              <div className="text-status-warning font-semibold">
+                                Sandbox blocked unsafe code: {meta.verification.code.blocked_reason}
+                              </div>
+                            ) : (
+                              <>
+                                <div className="font-semibold">
+                                  Python Sandbox ({meta.verification.code.ok ? 'Passed' : 'Error'})
+                                </div>
+                                {meta.verification.code.stdout && (
+                                  <pre className="p-2 rounded-lg bg-surface-subtle overflow-x-auto text-[11px]">
+                                    {meta.verification.code.stdout}
+                                  </pre>
+                                )}
+                                {meta.verification.code.stderr && (
+                                  <pre className="p-2 rounded-lg tint-amber text-status-warning overflow-x-auto text-[11px]">
+                                    {meta.verification.code.stderr}
+                                  </pre>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
 

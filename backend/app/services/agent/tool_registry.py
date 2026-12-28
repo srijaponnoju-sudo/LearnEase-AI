@@ -403,6 +403,26 @@ class EmptyInput(BaseModel):
     pass
 
 
+class MathVerifyInput(BaseModel):
+    expression: str = Field(min_length=1, max_length=500)
+
+
+class PythonRunInput(BaseModel):
+    code: str = Field(min_length=1, max_length=4000)
+
+
+def _verify_math_expression(ctx: ToolExecutionContext, args: MathVerifyInput) -> Dict[str, Any]:
+    from app.services.agent.safe_verifier import verify_math
+
+    return verify_math(args.expression)
+
+
+def _run_python_safely(ctx: ToolExecutionContext, args: PythonRunInput) -> Dict[str, Any]:
+    from app.services.agent.safe_verifier import run_python_safely
+
+    return run_python_safely(args.code)
+
+
 # ---- Real Backend Tool Implementations ----
 def _explain_concept(ctx: ToolExecutionContext, args: TopicInput) -> Dict[str, Any]:
     entry = get_knowledge_entry(args.topic)
@@ -841,6 +861,9 @@ class ToolRegistry:
             RegisteredTool("prepare_text_for_speech", "accessibility", "Clean text/markdown for accessible TTS.", SpeechTextInput, _prepare_text_for_speech),
             RegisteredTool("process_transcribed_question", "accessibility", "Normalize transcribed speech input.", SpeechTextInput, _process_transcribed_question),
             RegisteredTool("translate_learning_content", "accessibility", "Map technical terms for Telugu/Hindi/English.", TranslateInput, _translate_learning_content),
+            # Safe Verification tools (2)
+            RegisteredTool("verify_math_expression", "verification", "Safely compute arithmetic or solve/verify linear equations via AST.", MathVerifyInput, _verify_math_expression),
+            RegisteredTool("run_python_safely", "verification", "Validate AST and run small Python snippets in an isolated subprocess.", PythonRunInput, _run_python_safely),
         ]
         for tool in defs:
             self.register(tool)

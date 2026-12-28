@@ -133,6 +133,7 @@ class AgentChatResponse(BaseModel):
     mind_map: Optional[Dict[str, Any]] = None
     learning_plan: List[Dict[str, Any]] = []
     topic_progress: Optional[Dict[str, Any]] = None
+    verification: Optional[Dict[str, Any]] = None
     follow_up_question: Optional[str] = None
     suggestions: List[AgentActionSuggestion] = []
     resume_prompt: Optional[str] = None

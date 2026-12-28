@@ -18,6 +18,7 @@ from app.services.agent.context_manager import context_manager
 from app.services.agent.intent_classifier import IntentClassifier
 from app.services.agent.memory_service import learning_memory
 from app.services.agent.response_generator import response_generator
+from app.services.agent.safe_verifier import extract_math_or_code
 from app.services.agent.safety_validator import safety_validator
 from app.services.agent.schemas import (
     AgentChatRequest,
@@ -124,6 +125,11 @@ class LearningAgent:
 
         # 4. Plan teaching strategy & tool execution list
         plan = teaching_planner.plan(ctx=ctx, classified=classified, action_hint=payload.action_hint)
+        detected_vc = extract_math_or_code(payload.question)
+        if detected_vc.get("code") and "run_python_safely" not in plan.selected_tools:
+            plan.selected_tools.append("run_python_safely")
+        if detected_vc.get("math") and "verify_math_expression" not in plan.selected_tools:
+            plan.selected_tools.append("verify_math_expression")
 
         # 5. Execute approved typed backend tools
         tool_ctx = ToolExecutionContext(
@@ -212,6 +218,14 @@ class LearningAgent:
         mind_map = tool_outputs.get("generate_mind_map")
         plan_rows = tool_outputs.get("generate_learning_plan", {}).get("plan", [])
 
+        verification_payload: Optional[Dict[str, Any]] = None
+        if "verify_math_expression" in tool_outputs or "run_python_safely" in tool_outputs:
+            verification_payload = {}
+            if "verify_math_expression" in tool_outputs:
+                verification_payload["math"] = tool_outputs["verify_math_expression"]
+            if "run_python_safely" in tool_outputs:
+                verification_payload["code"] = tool_outputs["run_python_safely"]
+
         topic_progress = {
             "topic": classified.topic,
             "subject": classified.subject,
@@ -242,6 +256,7 @@ class LearningAgent:
             "mind_map": mind_map,
             "learning_plan": plan_rows,
             "topic_progress": topic_progress,
+            "verification": verification_payload,
             "follow_up_question": follow_up,
             "suggestions": [s.model_dump() for s in suggestions],
         }
@@ -350,6 +365,7 @@ class LearningAgent:
             mind_map=mind_map,
             learning_plan=plan_rows,
             topic_progress=topic_progress,
+            verification=verification_payload,
             follow_up_question=follow_up,
             suggestions=suggestions,
             resume_prompt=resume_prompt,
@@ -379,6 +395,12 @@ class LearningAgent:
             return {"text": question}
         if tool_name == "translate_learning_content":
             return {"text": question, "target_language": language}
+        if tool_name == "verify_math_expression":
+            vc = extract_math_or_code(question)
+            return {"expression": vc.get("math") or question}
+        if tool_name == "run_python_safely":
+            vc = extract_math_or_code(question)
+            return {"code": vc.get("code") or question}
         return {"topic": topic, "subject": subject, "level": level}
 
 

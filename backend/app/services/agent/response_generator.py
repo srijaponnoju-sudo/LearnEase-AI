@@ -114,11 +114,25 @@ class ResponseGenerator:
             f"5. Topic level: {plan.teaching_level} ({plan.difficulty_reason}). Learner pace: {ctx.learning_pace}.\n"
             f"6. Grounding mode: {plan.grounding_mode}. Never fabricate citations or page numbers. Clearly separate uploaded-document facts from added general explanations."
         )
+        verified_notes: List[str] = []
+        math_res = tool_outputs.get("verify_math_expression")
+        if math_res:
+            verified_notes.append(f"Math check: {math_res.get('explanation', '')} (result={math_res.get('computed_result', '')})")
+        code_res = tool_outputs.get("run_python_safely")
+        if code_res:
+            if code_res.get("blocked_reason"):
+                verified_notes.append(f"Python sandbox blocked execution: {code_res['blocked_reason']}")
+            else:
+                verified_notes.append(
+                    f"Python sandbox ok={code_res.get('ok')} stdout={code_res.get('stdout')!r} stderr={code_res.get('stderr')!r}"
+                )
+
         user_prompt = (
             f"Learner question: {question}\n"
             f"Topic: {topic} ({subject}) | Intent: {classified.intent}\n"
             f"Recent session context: {ctx.recent_history_snippet or 'None'}\n"
             f"Active misconceptions: {ctx.active_misconceptions[:2] or 'None'}\n"
+            + (f"\n<verified_computation>\n{chr(10).join(verified_notes)}\n</verified_computation>" if verified_notes else "")
             + (f"\nRetrieved document excerpts:\n{doc_context_xml}" if doc_context_xml else "")
         )
 
@@ -279,6 +293,22 @@ class ResponseGenerator:
             return "\n".join(lines)
 
         # Direct explanation / quiz / learning activity
+        math_res = tool_outputs.get("verify_math_expression")
+        code_res = tool_outputs.get("run_python_safely")
+        if math_res or code_res:
+            v_lines: List[str] = []
+            if math_res:
+                v_lines.append(f"**Verified Math Check:** {math_res.get('explanation', '')}")
+            if code_res:
+                if code_res.get("blocked_reason"):
+                    v_lines.append(f"**Safe Python Sandbox (Blocked):** {code_res['blocked_reason']}")
+                elif code_res.get("ok"):
+                    v_lines.append(f"**Safe Python Sandbox Output:**\n```\n{code_res.get('stdout') or '(no output)'}\n```")
+                else:
+                    v_lines.append(f"**Safe Python Sandbox Error:**\n```\n{code_res.get('stderr') or 'Execution failed'}\n```")
+            v_lines.append("\n_(Verified by LearnEase Safe Math & Python Sandbox.)_")
+            return "\n\n".join(v_lines)
+
         exp = tool_outputs.get("explain_concept") or tool_outputs.get("simplify_explanation") or {}
         if classified.intent == "assessment_request":
             return (

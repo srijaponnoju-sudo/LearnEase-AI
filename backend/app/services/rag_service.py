@@ -235,6 +235,7 @@ def retrieve_relevant_chunks(
     else:
         sufficient = (
             (meaningful_overlap >= 1 and (best.dense_score >= 0.22 or best.bm25_score >= 0.85))
+            or (overlap_ratio >= 0.5 and meaningful_overlap >= 1 and best.dense_score >= 0.10)
             or (best.dense_score >= 0.45)
         )
     return top_hits, sufficient
