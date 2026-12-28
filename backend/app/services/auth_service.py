@@ -48,7 +48,7 @@ def register_user(db: Session, payload: RegisterRequest) -> Tuple[User, str, str
         )
 
     # Never allow unauthenticated self-registration as admin
-    safe_role = payload.role if payload.role in ("student", "teacher") else "student"
+    safe_role = payload.role if payload.role in ("student", "teacher", "parent") else "student"
 
     user = User(
         email=normalized_email,

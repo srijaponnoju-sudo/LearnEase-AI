@@ -3,7 +3,7 @@
 from typing import Literal
 
 LanguageCode = Literal["te", "en", "hi"]
-UserRole = Literal["student", "teacher", "admin"]
+UserRole = Literal["student", "teacher", "parent", "admin"]
 TeachingMode = Literal["patient", "visual", "exam_coach", "socratic", "practical"]
 EvidenceStatus = Literal[
     "source_verified",

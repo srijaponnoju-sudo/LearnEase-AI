@@ -21,9 +21,9 @@ from app.models.models import (
 
 
 def set_teacher_consent(db: Session, *, student_id: int, teacher_id: int, consented: bool) -> TeacherConsent:
-    teacher = db.scalar(select(User).where(User.id == teacher_id, User.role.in_(("teacher", "admin"))))
+    teacher = db.scalar(select(User).where(User.id == teacher_id, User.role.in_(("teacher", "parent", "admin"))))
     if teacher is None:
-        raise HTTPException(status_code=404, detail="Teacher account not found.")
+        raise HTTPException(status_code=404, detail="Teacher or parent account not found.")
 
     rec = db.scalar(
         select(TeacherConsent).where(

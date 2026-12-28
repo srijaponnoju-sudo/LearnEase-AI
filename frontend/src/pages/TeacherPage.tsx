@@ -6,6 +6,7 @@ import { apiRequest } from '../lib/api';
 interface TeacherEntry {
   id: number;
   full_name: string;
+  role?: string;
   consented: boolean;
 }
 
@@ -62,7 +63,7 @@ export const TeacherPage: React.FC = () => {
       setTeachers(tDir);
       setAssignments(aList);
       setCourses(cList);
-      if (user?.role === 'teacher' || user?.role === 'admin') {
+      if (user?.role === 'teacher' || user?.role === 'parent' || user?.role === 'admin') {
         const sList = await apiRequest<ConsentedStudent[]>('/teachers/students');
         setStudents(sList);
       }
@@ -115,8 +116,11 @@ export const TeacherPage: React.FC = () => {
             <p className="text-sm text-ink-secondary">No registered mentors found yet.</p>
           ) : (
             teachers.map((tr) => (
-              <div key={tr.id} className="p-3 rounded-xl border border-[var(--color-border)] flex items-center justify-between">
-                <span className="font-medium text-sm">{tr.full_name}</span>
+              <div key={tr.id} className="p-3 rounded-xl border border-[var(--color-border)] flex items-center justify-between gap-2">
+                <span className="font-medium text-sm">
+                  {tr.full_name}{' '}
+                  <span className="text-xs text-ink-secondary capitalize">({tr.role || 'teacher'})</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => void toggleConsent(tr.id, !tr.consented)}
@@ -132,8 +136,8 @@ export const TeacherPage: React.FC = () => {
         </section>
       )}
 
-      {/* Teacher / Admin View */}
-      {(user?.role === 'teacher' || user?.role === 'admin') && (
+      {/* Teacher / Parent / Admin View */}
+      {(user?.role === 'teacher' || user?.role === 'parent' || user?.role === 'admin') && (
         <div className="grid lg:grid-cols-2 gap-6">
           <section className="card-surface p-5 space-y-3">
             <h2 className="font-bold text-base flex items-center gap-2">

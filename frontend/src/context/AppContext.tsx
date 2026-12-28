@@ -7,7 +7,7 @@ export interface UserSummary {
   id: number;
   email: string;
   full_name: string;
-  role: 'student' | 'teacher' | 'admin';
+  role: 'student' | 'teacher' | 'parent' | 'admin';
   onboarding_completed: boolean;
   preferred_language: LangCode;
 }

@@ -12,7 +12,7 @@ interface AuthResponse {
     id: number;
     email: string;
     full_name: string;
-    role: 'student' | 'teacher' | 'admin';
+    role: 'student' | 'teacher' | 'parent' | 'admin';
     onboarding_completed: boolean;
     preferred_language: 'en' | 'te' | 'hi';
   };
@@ -34,7 +34,7 @@ export const AuthPage: React.FC = () => {
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const [resetCode, setResetCode] = useState('');
-  const [role, setRole] = useState<'student' | 'teacher'>('student');
+  const [role, setRole] = useState<'student' | 'teacher' | 'parent'>('student');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
@@ -272,11 +272,12 @@ export const AuthPage: React.FC = () => {
                     <select
                       id="auth-role"
                       value={role}
-                      onChange={(e) => setRole(e.target.value as 'student' | 'teacher')}
+                      onChange={(e) => setRole(e.target.value as 'student' | 'teacher' | 'parent')}
                       className="w-full px-3.5 py-2.5 rounded-xl border"
                     >
                       <option value="student">Learner (Self-Directed, Student, or Professional)</option>
                       <option value="teacher">Teacher / Mentor</option>
+                      <option value="parent">Parent / Guardian</option>
                     </select>
                   </div>
                   <div>

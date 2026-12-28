@@ -24,14 +24,14 @@ router = APIRouter(tags=["teachers-admin-moderation"])
 @router.get("/teachers/directory")
 def list_available_teachers(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list:
     teachers = db.scalars(
-        select(User).where(User.role == "teacher", User.is_deleted.is_(False), User.is_active.is_(True))
+        select(User).where(User.role.in_(["teacher", "parent"]), User.is_deleted.is_(False), User.is_active.is_(True))
     ).all()
     consents = {
         c.teacher_id: c.consented
         for c in db.scalars(select(TeacherConsent).where(TeacherConsent.student_id == current_user.id)).all()
     }
     return [
-        {"id": t.id, "full_name": t.full_name, "consented": consents.get(t.id, False)}
+        {"id": t.id, "full_name": t.full_name, "role": t.role, "consented": consents.get(t.id, False)}
         for t in teachers
     ]
 
@@ -53,7 +53,7 @@ def update_student_consent(
 
 @router.get("/teachers/students")
 def teacher_view_students(
-    teacher_user: User = Depends(require_roles("teacher", "admin")),
+    teacher_user: User = Depends(require_roles("teacher", "parent", "admin")),
     db: Session = Depends(get_db),
 ) -> list:
     return list_consented_students_overview(db, teacher_id=teacher_user.id)
