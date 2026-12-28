@@ -18,6 +18,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { apiRequest, ApiError } from '../lib/api';
 import { getSpeechCapabilities, speakText, startSpeechRecognition, stopSpeaking } from '../lib/speech';
+import { AiCompanionDoll, type DollState } from './AiCompanionDoll';
 
 interface ChatCitation {
   document_id: number;
@@ -72,10 +73,35 @@ export const FloatingTutorAgent: React.FC = () => {
   const [speaking, setSpeaking] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [stopListenFn, setStopListenFn] = useState<(() => void) | null>(null);
-  const [avatarAction, setAvatarAction] = useState('Ready to guide you!');
+  const [avatarAction, setAvatarAction] = useState('Hi! Tap me or the mic to talk!');
   const speechCaps = getSpeechCapabilities();
 
-  const companionEmoji = listening ? '👂' : sending ? '🤔' : speaking ? '🗣️' : '🤖';
+  const dollState: DollState = listening
+    ? 'listening'
+    : sending
+    ? 'thinking'
+    : speaking
+    ? 'speaking'
+    : 'idle';
+
+  useEffect(() => {
+    const pageTips: Record<string, string> = {
+      '/dashboard': 'Welcome home! Pick any topic or continue your daily plan.',
+      '/my-learning': 'Choose your level, board, and subject for the full syllabus.',
+      '/tutor': 'Ask me anything! I teach, hint, simplify, and quiz you.',
+      '/library': 'Upload your PDFs or notes here for page-cited answers.',
+      '/practice': 'Pick any subject and time limit for a timed quiz!',
+      '/games': 'Play challenges and earn fair XP rewards.',
+      '/labs': 'Experiment in Coding Lab, Science Lab, or Mock Exams!',
+      '/revision': 'Review due topics with FSRS spaced repetition.',
+      '/analytics': 'Track your real mastery and pre/post-test gains.',
+      '/offline': 'Download lessons and quizzes to study without internet.',
+    };
+    const tip = pageTips[location.pathname];
+    if (tip && !listening && !sending && !speaking) {
+      setAvatarAction(tip);
+    }
+  }, [location.pathname]);
   const [renaming, setRenaming] = useState(false);
   const [renameText, setRenameText] = useState('');
 
@@ -332,10 +358,10 @@ export const FloatingTutorAgent: React.FC = () => {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Open Live Talking AI Companion"
-        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-brand-navy text-white shadow-xl hover:opacity-95 font-semibold text-xs"
+        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 min-h-[48px] px-3.5 py-2 rounded-2xl bg-brand-navy text-white shadow-xl hover:opacity-95 font-semibold text-xs border border-blue-400/40"
       >
-        <span className="text-base leading-none" aria-hidden="true">{companionEmoji}</span>
-        <span>AI Voice Guide</span>
+        <AiCompanionDoll state={dollState} size={34} />
+        <span>Ease AI Guide</span>
       </button>
     );
   }
@@ -343,15 +369,20 @@ export const FloatingTutorAgent: React.FC = () => {
   return (
     <>
       {!open && (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Open LearnEase AI Tutor assistant"
-          className="fixed bottom-[4.5rem] lg:bottom-6 right-4 z-40 inline-flex items-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2.5 rounded-2xl bg-brand-blue text-white shadow-xl hover:opacity-95 font-semibold text-xs sm:text-sm"
-        >
-          <span className="text-lg leading-none animate-bounce" aria-hidden="true">{companionEmoji}</span>
-          <span className="hidden sm:inline">{t.common.tutorAssistant || t.nav.tutor}</span>
-        </button>
+        <div className="fixed bottom-[4.5rem] lg:bottom-6 right-4 z-40 flex flex-col items-end gap-1.5">
+          <div className="hidden sm:block max-w-[230px] px-3 py-1.5 rounded-xl bg-surface-card border border-[var(--color-border)] shadow-lg text-[11px] text-ink-main">
+            {avatarAction}
+          </div>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-label="Open LearnEase AI Tutor assistant"
+            className="inline-flex items-center gap-2 min-h-[48px] px-3.5 sm:px-4 py-2 rounded-2xl bg-brand-blue text-white shadow-xl hover:opacity-95 font-semibold text-xs sm:text-sm"
+          >
+            <AiCompanionDoll state={dollState} size={34} />
+            <span className="hidden sm:inline">{t.common.tutorAssistant || t.nav.tutor}</span>
+          </button>
+        </div>
       )}
 
       {open && (
@@ -362,10 +393,10 @@ export const FloatingTutorAgent: React.FC = () => {
         >
           {/* Header */}
           <div className="px-4 py-3 border-b border-[var(--color-border)] bg-brand-navy text-white flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-xl leading-none" aria-hidden="true">{companionEmoji}</span>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <AiCompanionDoll state={dollState} size={38} />
               <div className="min-w-0">
-                <div className="font-bold text-sm truncate">LearnEase {t.nav.tutor}</div>
+                <div className="font-bold text-sm truncate">Ease — {t.nav.tutor}</div>
                 <div className="text-[10px] text-teal-200 truncate">{avatarAction}</div>
               </div>
             </div>

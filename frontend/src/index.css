@@ -258,3 +258,38 @@ select option {
   text-align: center;
   color: var(--color-text-secondary);
 }
+
+@keyframes dollFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes dollTalk {
+  0%, 100% { transform: scaleY(0.5); transform-origin: center 37px; }
+  50% { transform: scaleY(1.25); transform-origin: center 37px; }
+}
+
+@keyframes dollBlink {
+  0%, 92%, 100% { transform: scaleY(1); transform-origin: center 30px; }
+  96% { transform: scaleY(0.15); transform-origin: center 30px; }
+}
+
+.doll-float {
+  animation: dollFloat 3s ease-in-out infinite;
+}
+
+.doll-talk {
+  animation: dollTalk 0.28s ease-in-out infinite;
+}
+
+.doll-blink {
+  animation: dollBlink 4.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doll-float,
+  .doll-talk,
+  .doll-blink {
+    animation: none !important;
+  }
+}
