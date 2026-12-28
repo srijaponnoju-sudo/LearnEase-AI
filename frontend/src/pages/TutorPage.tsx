@@ -159,6 +159,7 @@ interface SessionItem {
   document_id: number | null;
   document_title: string | null;
   subject: string | null;
+  topic?: string | null;
   teaching_mode: string;
   language: string;
   created_at: string;
@@ -223,6 +224,25 @@ export const TutorPage: React.FC = () => {
   const [practiceFeedback, setPracticeFeedback] = useState<Record<string, { correct: boolean; message: string; mastery?: number }>>({});
   const [revealedFlashcards, setRevealedFlashcards] = useState<Record<string, boolean>>({});
 
+  // Stage 4 Guided Learning Loop state
+  const [guidedState, setGuidedState] = useState<{
+    topic: string;
+    subject: string;
+    mastery_pct: number;
+    attempt_count: number;
+    teach_back_count: number;
+    best_teach_back_pct: number;
+    prerequisites: string[];
+    next_topics: string[];
+    unlocked_next: boolean;
+    unlock_requirement: string;
+    steps: Array<{ id: string; label: string; done: boolean }>;
+  } | null>(null);
+  const [askBackOpen, setAskBackOpen] = useState(false);
+  const [askBackText, setAskBackText] = useState('');
+  const [askBackBusy, setAskBackBusy] = useState(false);
+  const [askBackFeedback, setAskBackFeedback] = useState<string | null>(null);
+
   const speechCaps = getSpeechCapabilities();
 
   useEffect(() => {
@@ -265,6 +285,61 @@ export const TutorPage: React.FC = () => {
   }, [language]);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId);
+  const lastAssistantMeta = [...(activeSession?.messages || [])]
+    .reverse()
+    .find((m) => m.role === 'assistant')?.metadata;
+  const activeGuidedTopic =
+    (lastAssistantMeta?.topic && lastAssistantMeta.topic !== 'General' ? lastAssistantMeta.topic : null) ||
+    (activeSession?.topic && activeSession.topic !== 'General' ? activeSession.topic : null) ||
+    'Photosynthesis';
+  const activeGuidedSubject =
+    lastAssistantMeta?.subject || activeSession?.subject || selectedSubject || 'General';
+
+  const loadGuidedState = async (topicName: string, subjectName: string) => {
+    try {
+      const gs = await apiRequest<typeof guidedState>(
+        `/learning/guided-state?topic=${encodeURIComponent(topicName)}&subject=${encodeURIComponent(subjectName)}`
+      );
+      setGuidedState(gs);
+    } catch {
+      // ignore if offline
+    }
+  };
+
+  useEffect(() => {
+    void loadGuidedState(activeGuidedTopic, activeGuidedSubject);
+  }, [activeGuidedTopic, activeGuidedSubject, activeSession?.messages.length]);
+
+  const submitAskBack = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!askBackText.trim() || askBackBusy) return;
+    setAskBackBusy(true);
+    setAskBackFeedback(null);
+    try {
+      const res = await apiRequest<{
+        overall_score: number;
+        feedback: string;
+        follow_up_question?: string;
+      }>('/learning/teach-back', {
+        method: 'POST',
+        body: JSON.stringify({
+          topic: activeGuidedTopic,
+          language,
+          prompt_question: `Explain ${activeGuidedTopic} in your own words`,
+          learner_explanation: askBackText.trim(),
+        }),
+      });
+      const pct = Math.round(res.overall_score * 100);
+      setAskBackFeedback(`Teach-Back Score: ${pct}% — ${res.feedback}`);
+      setAskBackText('');
+      await loadGuidedState(activeGuidedTopic, activeGuidedSubject);
+      notify(`Teach-Back evaluated (${pct}%)!`, 'success');
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Could not evaluate Teach-Back.', 'error');
+    } finally {
+      setAskBackBusy(false);
+    }
+  };
 
   const askAgent = async (customQuestion?: string, actionHint?: string) => {
     const q = (customQuestion ?? question).trim();
@@ -491,10 +566,6 @@ export const TutorPage: React.FC = () => {
     return 'General Learning';
   };
 
-  const lastAssistantMeta = [...(activeSession?.messages || [])]
-    .reverse()
-    .find((m) => m.role === 'assistant')?.metadata;
-
   return (
     <div className="space-y-4">
       {/* Header & Provider Transparency */}
@@ -605,6 +676,145 @@ export const TutorPage: React.FC = () => {
             <option value="hi">हिन्दी (Hindi + English Terms)</option>
           </select>
         </div>
+      </section>
+
+      {/* Stage 4: 8-Step Guided Learning Loop */}
+      <section className="card-surface p-4 space-y-3" aria-label="Guided Learning Loop">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-bold uppercase tracking-wide text-brand-navy dark:text-brand-blue flex items-center gap-1.5">
+            <Sparkles className="w-4 h-4" />
+            Guided Learning Loop · {activeGuidedTopic}
+          </div>
+          {guidedState && (
+            <span className="text-xs text-ink-secondary">
+              Mastery: <strong>{guidedState.mastery_pct}%</strong> · Teach-Back:{' '}
+              <strong>{guidedState.best_teach_back_pct}%</strong>
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            disabled={asking}
+            onClick={() => void askAgent(`Run a quick diagnostic check for ${activeGuidedTopic}`, 'test_me')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+              guidedState?.steps.find((s) => s.id === 'diagnose')?.done
+                ? 'tint-teal text-status-success border-brand-teal/40'
+                : 'bg-surface-card border-[var(--color-border)] hover:border-brand-blue'
+            }`}
+          >
+            1. Diagnose
+          </button>
+          <button
+            type="button"
+            disabled={asking}
+            onClick={() => void askAgent(`Teach me ${activeGuidedTopic} step by step`, 'lesson')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+              guidedState?.steps.find((s) => s.id === 'teach')?.done
+                ? 'tint-teal text-status-success border-brand-teal/40'
+                : 'bg-surface-card border-[var(--color-border)] hover:border-brand-blue'
+            }`}
+          >
+            2. Teach
+          </button>
+          <button
+            type="button"
+            onClick={() => setAskBackOpen((v) => !v)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+              guidedState?.steps.find((s) => s.id === 'ask_back')?.done
+                ? 'tint-teal text-status-success border-brand-teal/40'
+                : 'bg-surface-card border-[var(--color-border)] hover:border-brand-blue'
+            }`}
+          >
+            3. Ask Back
+          </button>
+          <button
+            type="button"
+            disabled={asking}
+            onClick={() =>
+              void askAgent(`Give me a helpful hint for ${activeGuidedTopic} without spoiling the answer`, 'simpler')
+            }
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold border bg-surface-card border-[var(--color-border)] hover:border-brand-blue"
+          >
+            4. Hint
+          </button>
+          <button
+            type="button"
+            disabled={asking}
+            onClick={() => void askAgent(`Explain ${activeGuidedTopic} in simpler everyday words`, 'simpler')}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold border bg-surface-card border-[var(--color-border)] hover:border-brand-blue"
+          >
+            5. Simpler
+          </button>
+          <button
+            type="button"
+            disabled={asking}
+            onClick={() => void askAgent(`Show a step-by-step worked example of ${activeGuidedTopic}`, 'example')}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold border bg-surface-card border-[var(--color-border)] hover:border-brand-blue"
+          >
+            6. Worked Example
+          </button>
+          <button
+            type="button"
+            disabled={asking}
+            onClick={() => void askAgent(`Quiz me on ${activeGuidedTopic}`, 'test_me')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+              guidedState?.steps.find((s) => s.id === 'quiz')?.done
+                ? 'tint-teal text-status-success border-brand-teal/40'
+                : 'bg-surface-card border-[var(--color-border)] hover:border-brand-blue'
+            }`}
+          >
+            7. Quiz
+          </button>
+          {guidedState?.unlocked_next ? (
+            <button
+              type="button"
+              disabled={asking}
+              onClick={() => {
+                const nxt = guidedState.next_topics[0] || `Advanced ${activeGuidedTopic}`;
+                void askAgent(`Teach me ${nxt} step by step`, 'lesson');
+              }}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-brand-teal text-white"
+            >
+              8. Unlock Next: {guidedState.next_topics[0] || 'Next Topic'}
+            </button>
+          ) : (
+            <span
+              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-subtle text-ink-secondary border border-[var(--color-border)]"
+              title={guidedState?.unlock_requirement || 'Pass quiz or Teach-Back (>= 60%) to unlock next'}
+            >
+              8. Next Locked (Quiz/Teach-Back ≥ 60%)
+            </span>
+          )}
+        </div>
+
+        {askBackOpen && (
+          <form onSubmit={submitAskBack} className="p-3 rounded-xl bg-surface-subtle border border-[var(--color-border)] space-y-2">
+            <label htmlFor="ask-back-input" className="block text-xs font-semibold">
+              Ask Back — Explain <strong>{activeGuidedTopic}</strong> in your own words:
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                id="ask-back-input"
+                value={askBackText}
+                onChange={(e) => setAskBackText(e.target.value)}
+                placeholder={`In my own words, ${activeGuidedTopic} is...`}
+                className="flex-1 px-3 py-2 rounded-xl border border-[var(--color-border)] bg-surface-card text-xs"
+              />
+              <button
+                type="submit"
+                disabled={askBackBusy || !askBackText.trim()}
+                className="px-4 py-2 rounded-xl bg-brand-navy text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {askBackBusy ? 'Checking...' : 'Check Understanding'}
+              </button>
+            </div>
+            {askBackFeedback && (
+              <div className="text-xs font-medium text-brand-teal">{askBackFeedback}</div>
+            )}
+          </form>
+        )}
       </section>
 
       {/* Live Topic-Specific Progress Strip */}

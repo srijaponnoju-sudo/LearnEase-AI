@@ -745,3 +745,71 @@ def move_kanban_card(
     tm.kanban_status = payload.kanban_status
     db.commit()
     return {"topic": tm.topic, "kanban_status": tm.kanban_status}
+
+
+@router.get("/learning/guided-state")
+def get_guided_learning_state(
+    topic: str = "General",
+    subject: str = "General",
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return the 8-step Stage 4 Guided Learning state and next-topic unlock status."""
+    from app.models.models import LearningSession
+    from app.services.knowledge_graph import get_next_topics, get_prerequisites
+
+    clean_topic = (topic or "General").strip() or "General"
+    tm = db.scalar(
+        select(TopicMastery).where(
+            TopicMastery.user_id == current_user.id,
+            TopicMastery.topic == clean_topic,
+        )
+    )
+    tb_rows = db.scalars(
+        select(TeachBackAttempt).where(
+            TeachBackAttempt.user_id == current_user.id,
+            TeachBackAttempt.topic == clean_topic,
+        )
+    ).all()
+    studied_session = db.scalar(
+        select(LearningSession).where(
+            LearningSession.user_id == current_user.id,
+            LearningSession.topic == clean_topic,
+        )
+    )
+
+    mastery = float(tm.estimated_mastery) if tm else 0.0
+    attempts = int(tm.attempt_count) if tm else 0
+    tb_count = len(tb_rows)
+    best_tb = max((float(r.overall_score) for r in tb_rows), default=0.0)
+
+    prerequisites = get_prerequisites(clean_topic)
+    next_topics = get_next_topics(clean_topic)
+    unlocked_next = (attempts >= 1 and mastery >= 0.6) or (tb_count >= 1 and best_tb >= 0.6)
+
+    steps = [
+        {"id": "diagnose", "label": "1. Diagnose", "done": attempts >= 1 or tb_count >= 1},
+        {"id": "teach", "label": "2. Teach", "done": studied_session is not None or attempts >= 1},
+        {"id": "ask_back", "label": "3. Ask Back", "done": tb_count >= 1},
+        {"id": "hint", "label": "4. Hint", "done": False},
+        {"id": "simpler", "label": "5. Simpler", "done": False},
+        {"id": "example", "label": "6. Worked Example", "done": False},
+        {"id": "quiz", "label": "7. Quiz", "done": attempts >= 1 and mastery >= 0.6},
+        {"id": "unlock_next", "label": "8. Unlock Next", "done": unlocked_next},
+    ]
+
+    return {
+        "topic": clean_topic,
+        "subject": subject,
+        "mastery_pct": round(mastery * 100),
+        "attempt_count": attempts,
+        "teach_back_count": tb_count,
+        "best_teach_back_pct": round(best_tb * 100),
+        "prerequisites": prerequisites,
+        "next_topics": next_topics,
+        "unlocked_next": unlocked_next,
+        "unlock_requirement": (
+            "Pass the topic quiz (>= 60% mastery) or complete a Teach-Back check (>= 60%) to unlock the next topic."
+        ),
+        "steps": steps,
+    }
