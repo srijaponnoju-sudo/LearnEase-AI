@@ -16,11 +16,14 @@ from app.services.cross_lingual import CONCEPT_LEXICON
 
 
 TEACHING_MODE_GUIDE = {
-    "patient": "Calm, encouraging, step-by-step teaching suitable for starting from zero.",
-    "visual": "Mental models, flow diagrams, comparisons, and structured visual layouts.",
-    "exam_coach": "Definitions, marking key points, common traps, and quick checks.",
-    "socratic": "Guide the learner with thoughtful questions rather than jumping straight to the answer.",
-    "practical": "Relate every idea to concrete everyday life, household, market, or real tech applications.",
+    "patient": "Calm, encouraging, jargon-free step-by-step teaching suitable for starting from zero.",
+    "visual": (
+        "Visual Explainer: MUST include (1) an ASCII/box flow diagram showing how the concept works step by step, "
+        "and (2) a clean Markdown comparison table (Concept | Meaning | Real Example)."
+    ),
+    "exam_coach": "Exam Coach: MUST include exact definitions, 3-5 scoring keywords, and common exam traps to avoid.",
+    "socratic": "Socratic Tutor: Guide the learner with 2-3 probing questions step by step before revealing the final answer.",
+    "practical": "Practical Mentor: Relate every concept directly to real-world engineering, career tasks, and everyday applications.",
 }
 
 LANG_DESC = {
@@ -130,6 +133,7 @@ class ResponseGenerator:
         user_prompt = (
             f"Learner question: {question}\n"
             f"Topic: {topic} ({subject}) | Intent: {classified.intent}\n"
+            f"Requested action: {plan.grounding_mode} | Preferred style: {ctx.preferred_teaching_mode}\n"
             f"Recent session context: {ctx.recent_history_snippet or 'None'}\n"
             f"Active misconceptions: {ctx.active_misconceptions[:2] or 'None'}\n"
             + (f"\n<verified_computation>\n{chr(10).join(verified_notes)}\n</verified_computation>" if verified_notes else "")

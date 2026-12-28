@@ -291,11 +291,16 @@ export const TutorPage: React.FC = () => {
   const activeGuidedTopic =
     (lastAssistantMeta?.topic && lastAssistantMeta.topic !== 'General' ? lastAssistantMeta.topic : null) ||
     (activeSession?.topic && activeSession.topic !== 'General' ? activeSession.topic : null) ||
-    'Photosynthesis';
+    (selectedSubject && selectedSubject !== 'General' ? selectedSubject : null) ||
+    '';
   const activeGuidedSubject =
     lastAssistantMeta?.subject || activeSession?.subject || selectedSubject || 'General';
 
   const loadGuidedState = async (topicName: string, subjectName: string) => {
+    if (!topicName) {
+      setGuidedState(null);
+      return;
+    }
     try {
       const gs = await apiRequest<typeof guidedState>(
         `/learning/guided-state?topic=${encodeURIComponent(topicName)}&subject=${encodeURIComponent(subjectName)}`
@@ -683,9 +688,11 @@ export const TutorPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-bold uppercase tracking-wide text-brand-navy dark:text-brand-blue flex items-center gap-1.5">
             <Sparkles className="w-4 h-4" />
-            Guided Learning Loop · {activeGuidedTopic}
+            {activeGuidedTopic
+              ? `Guided Learning Loop · ${activeGuidedTopic}`
+              : 'Guided Learning Loop — Choose or Ask Any Topic'}
           </div>
-          {guidedState && (
+          {activeGuidedTopic && guidedState && (
             <span className="text-xs text-ink-secondary">
               Mastery: <strong>{guidedState.mastery_pct}%</strong> · Teach-Back:{' '}
               <strong>{guidedState.best_teach_back_pct}%</strong>
@@ -693,6 +700,11 @@ export const TutorPage: React.FC = () => {
           )}
         </div>
 
+        {!activeGuidedTopic ? (
+          <p className="text-xs text-ink-secondary">
+            No subject is assumed by default. Type any topic or question below (or pick a prompt chip) to activate the 8-step Guided Learning Loop.
+          </p>
+        ) : (
         <div className="flex flex-wrap gap-1.5">
           <button
             type="button"
@@ -788,6 +800,7 @@ export const TutorPage: React.FC = () => {
             </span>
           )}
         </div>
+        )}
 
         {askBackOpen && (
           <form onSubmit={submitAskBack} className="p-3 rounded-xl bg-surface-subtle border border-[var(--color-border)] space-y-2">

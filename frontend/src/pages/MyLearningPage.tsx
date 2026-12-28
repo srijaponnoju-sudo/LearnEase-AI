@@ -25,7 +25,7 @@ export const MyLearningPage: React.FC = () => {
   const { notify, t } = useApp();
   const [activeTab, setActiveTab] = useState<'explorer' | 'kanban'>('explorer');
   const [topics, setTopics] = useState<TopicMasteryItem[]>([]);
-  const [hanseiTopic, setHanseiTopic] = useState('Photosynthesis');
+  const [hanseiTopic, setHanseiTopic] = useState('');
   const [understood, setUnderstood] = useState('');
   const [confused, setConfused] = useState('');
   const [difficulty, setDifficulty] = useState('');

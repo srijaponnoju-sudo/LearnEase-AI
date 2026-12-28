@@ -31,10 +31,41 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+def _ensure_sqlite_additive_columns() -> None:
+    if not str(engine.url).startswith("sqlite"):
+        return
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    existing_tables = set(insp.get_table_names())
+    with engine.begin() as conn:
+        for table_name, table in Base.metadata.tables.items():
+            if table_name not in existing_tables:
+                continue
+            existing_cols = {c["name"] for c in insp.get_columns(table_name)}
+            for col in table.columns:
+                if col.name in existing_cols:
+                    continue
+                col_type = col.type.compile(dialect=engine.dialect)
+                default_sql = "NULL"
+                if not col.nullable:
+                    upper_t = col_type.upper()
+                    if upper_t.startswith(("INT", "BOOL")):
+                        default_sql = "0"
+                    elif upper_t.startswith(("FLOAT", "REAL", "NUMERIC")):
+                        default_sql = "0.0"
+                    elif "DATETIME" in upper_t or "TIMESTAMP" in upper_t:
+                        default_sql = "CURRENT_TIMESTAMP"
+                    else:
+                        default_sql = "''"
+                conn.execute(text(f'ALTER TABLE "{table_name}" ADD COLUMN "{col.name}" {col_type} DEFAULT {default_sql}'))
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    # Ensure schema exists if running directly without manual alembic step in tests/dev
+    # Ensure schema and additive columns exist if running directly without manual alembic step
     Base.metadata.create_all(bind=engine)
+    _ensure_sqlite_additive_columns()
     yield
 
 

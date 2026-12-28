@@ -72,7 +72,7 @@ class GeminiProvider(BaseLLMProvider):
     def __init__(self, api_key: str, model: str) -> None:
         self.name = "gemini"
         self._api_key = api_key.strip()
-        self.model = model.strip() or "gemini-3.8-flash"
+        self.model = model.strip() or "gemini-3.5-flash-lite"
 
     def is_configured(self) -> bool:
         return bool(self._api_key)
@@ -87,7 +87,6 @@ class GeminiProvider(BaseLLMProvider):
         max_tokens: int,
         max_retries: int,
     ) -> str:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         body = {
             "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
@@ -95,22 +94,32 @@ class GeminiProvider(BaseLLMProvider):
         }
         headers = {"x-goog-api-key": self._api_key, "Content-Type": "application/json"}
 
-        for attempt in range(max(1, max_retries)):
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                resp = await client.post(url, headers=headers, json=body)
-            if (resp.status_code == 429 or resp.status_code >= 500) and attempt + 1 < max_retries:
-                await asyncio.sleep(0.5 * (2**attempt))
-                continue
-            resp.raise_for_status()
-            data = resp.json()
-            candidates = data.get("candidates") or []
-            if not candidates:
-                raise RuntimeError("Empty candidates from Gemini")
-            parts = candidates[0].get("content", {}).get("parts", [])
-            text = "".join(p.get("text", "") for p in parts).strip()
-            if not text:
-                raise RuntimeError("Empty text from Gemini")
-            return text
+        candidate_models = [self.model]
+        for fallback_m in ("gemini-3.5-flash-lite", "gemini-flash-latest"):
+            if fallback_m not in candidate_models:
+                candidate_models.append(fallback_m)
+
+        for model_name in candidate_models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+            for attempt in range(max(1, max_retries)):
+                async with httpx.AsyncClient(timeout=timeout) as client:
+                    resp = await client.post(url, headers=headers, json=body)
+                if resp.status_code in (400, 404):
+                    break  # Try next supported Gemini model
+                if (resp.status_code == 429 or resp.status_code >= 500) and attempt + 1 < max_retries:
+                    await asyncio.sleep(0.5 * (2**attempt))
+                    continue
+                resp.raise_for_status()
+                data = resp.json()
+                candidates = data.get("candidates") or []
+                if not candidates:
+                    raise RuntimeError("Empty candidates from Gemini")
+                parts = candidates[0].get("content", {}).get("parts", [])
+                text = "".join(p.get("text", "") for p in parts).strip()
+                if not text:
+                    raise RuntimeError("Empty text from Gemini")
+                self.model = model_name
+                return text
         raise RuntimeError("Gemini retry limit exceeded")
 
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { AlertCircle, Bot, CheckCircle2, MessageSquareHeart, Mic, Sparkles } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { AlertCircle, Bot, CheckCircle2, Clock, MessageSquareHeart, Mic, Sparkles } from 'lucide-react';
 import { triggerContextualTutor } from '../components/FloatingTutorAgent';
 import { useApp } from '../context/AppContext';
 import { apiRequest } from '../lib/api';
@@ -58,11 +58,17 @@ interface TeachBackRes {
 
 export const PracticePage: React.FC = () => {
   const { language, notify, t } = useApp();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<'quiz' | 'teachback' | 'descriptive'>('quiz');
-  const [stageFilter, setStageFilter] = useState<string>(searchParams.get('stage_id') || '');
   const [subjectFilter, setSubjectFilter] = useState<string>(searchParams.get('topic') || '');
-  const [typeFilter, setTypeFilter] = useState<string>('');
+  const [customTopic, setCustomTopic] = useState<string>('');
+  const [difficultyChoice, setDifficultyChoice] = useState<number>(2);
+  const [questionCount, setQuestionCount] = useState<number>(5);
+  const [timeLimitMins, setTimeLimitMins] = useState<number>(10);
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const [generatingQuiz, setGeneratingQuiz] = useState(false);
+  const [quizSourceMode, setQuizSourceMode] = useState<string>('');
 
   const [questions, setQuestions] = useState<PracticeQ[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -70,7 +76,7 @@ export const PracticePage: React.FC = () => {
   const [showHintId, setShowHintId] = useState<string | null>(null);
 
   // Teach-Back state
-  const [tbTopic, setTbTopic] = useState('Linear Equations');
+  const [tbTopic, setTbTopic] = useState(searchParams.get('topic') || '');
   const [tbExplanation, setTbExplanation] = useState('');
   const [tbResult, setTbResult] = useState<TeachBackRes | null>(null);
   const [tbLoading, setTbLoading] = useState(false);
@@ -91,26 +97,67 @@ export const PracticePage: React.FC = () => {
   const speechCaps = getSpeechCapabilities();
 
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (stageFilter) params.set('stage_id', stageFilter);
-    if (subjectFilter) params.set('subject', subjectFilter);
-    if (typeFilter) params.set('question_type', typeFilter);
-    const qs = params.toString() ? `?${params.toString()}` : '';
-    apiRequest<PracticeQ[]>(`/assessments/practice-bank${qs}`)
-      .then((list) => {
-        setQuestions(list);
-        setAnswers({});
-        setQuizResult(null);
-      })
-      .catch(() => setQuestions([]));
-  }, [stageFilter, subjectFilter, typeFilter]);
+    if (secondsLeft === null || secondsLeft <= 0) return;
+    const id = window.setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          notify('Time is up! Submitting your answers for evaluation.', 'warning');
+          void submitQuiz(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [secondsLeft]);
 
-  const submitQuiz = async () => {
-    const answered = questions.filter((q) => answers[q.question_id]);
-    if (answered.length === 0) {
-      notify('Please answer at least one question before submitting.', 'warning');
+  const startTimedQuiz = async () => {
+    const subj = subjectFilter.trim();
+    const top = customTopic.trim();
+    if (!subj && !top) {
+      notify('Please select a subject or enter any topic first.', 'warning');
       return;
     }
+    setGeneratingQuiz(true);
+    setQuizResult(null);
+    try {
+      const res = await apiRequest<{
+        questions: PracticeQ[];
+        time_limit_minutes: number;
+        source_mode: string;
+      }>('/assessments/generate-quiz', {
+        method: 'POST',
+        body: JSON.stringify({
+          subject: subj || top,
+          topic: top,
+          difficulty: difficultyChoice,
+          count: questionCount,
+          time_limit_minutes: timeLimitMins,
+          language,
+        }),
+      });
+      setQuestions(res.questions);
+      setAnswers({});
+      setQuizSourceMode(res.source_mode);
+      setSecondsLeft(res.time_limit_minutes > 0 ? res.time_limit_minutes * 60 : null);
+      if (res.questions.length === 0) {
+        notify('No matching questions found. Try entering a broader topic.', 'info');
+      }
+    } catch {
+      notify('Could not generate quiz right now. Please try again.', 'error');
+    } finally {
+      setGeneratingQuiz(false);
+    }
+  };
+
+  const submitQuiz = async (autoSubmit = false) => {
+    const answered = questions.filter((q) => answers[q.question_id]);
+    if (answered.length === 0) {
+      if (!autoSubmit) notify('Please answer at least one question before submitting.', 'warning');
+      return;
+    }
+    setSecondsLeft(null);
     const res = await apiRequest<SubmitResult>('/assessments/submit', {
       method: 'POST',
       body: JSON.stringify({
@@ -213,58 +260,132 @@ export const PracticePage: React.FC = () => {
         </div>
 
         {tab === 'quiz' && (
-          <div className="flex flex-wrap gap-2">
-            <select
-              aria-label="Filter practice by curriculum level"
-              value={stageFilter}
-              onChange={(e) => setStageFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium"
-            >
-              <option value="">All Levels</option>
-              <option value="nursery_primary">Nursery – Class 5</option>
-              <option value="school_6_10">Class 6 – 10 (SSC & CBSE)</option>
-              <option value="intermediate">Intermediate (MPC / BiPC)</option>
-              <option value="diploma">Diploma (All Branches)</option>
-              <option value="btech">B.Tech Engineering</option>
-            </select>
+          <div className="card-surface p-4 space-y-3">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              <div>
+                <label htmlFor="quiz-subject" className="block text-xs font-semibold text-ink-secondary mb-1">
+                  1. Choose Subject
+                </label>
+                <select
+                  id="quiz-subject"
+                  value={subjectFilter}
+                  onChange={(e) => setSubjectFilter(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium"
+                >
+                  <option value="">-- Select Subject --</option>
+                  <option value="Mathematics">Mathematics</option>
+                  <option value="Physics">Physics</option>
+                  <option value="Chemistry">Chemistry</option>
+                  <option value="Biology">Biology</option>
+                  <option value="Computer Science">Computer Science / Python / Java</option>
+                  <option value="Data Structures & Algorithms">Data Structures &amp; Algorithms</option>
+                  <option value="Database Management Systems">DBMS &amp; SQL</option>
+                  <option value="Digital Electronics">Digital Electronics</option>
+                  <option value="English Grammar">English Grammar</option>
+                  <option value="History">History</option>
+                  <option value="Geography">Geography</option>
+                </select>
+              </div>
 
-            <select
-              aria-label="Filter practice by subject"
-              value={subjectFilter}
-              onChange={(e) => setSubjectFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium"
-            >
-              <option value="">All Subjects</option>
-              <option value="Mathematics">Mathematics</option>
-              <option value="Physics">Physics</option>
-              <option value="Chemistry">Chemistry</option>
-              <option value="Biology">Biology</option>
-              <option value="History">History</option>
-              <option value="Geography">Geography</option>
-              <option value="Data Structures & Algorithms">CS / Data Structures</option>
-              <option value="Database Management Systems">Engineering / DBMS</option>
-              <option value="Digital Electronics">Digital Electronics</option>
-            </select>
+              <div>
+                <label htmlFor="quiz-topic" className="block text-xs font-semibold text-ink-secondary mb-1">
+                  2. Specific Topic (Any Field)
+                </label>
+                <input
+                  id="quiz-topic"
+                  value={customTopic}
+                  onChange={(e) => setCustomTopic(e.target.value)}
+                  placeholder="e.g. Recursion, Ohm's Law, SQL Joins"
+                  className="w-full px-3 py-2 rounded-xl border text-xs sm:text-sm"
+                />
+              </div>
 
-            <select
-              aria-label="Filter by question format"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium"
-            >
-              <option value="">All Formats</option>
-              <option value="mcq">Multiple Choice</option>
-              <option value="true_false">True / False</option>
-              <option value="fill_blank">Fill in the Blanks</option>
-              <option value="numerical">Numerical</option>
-              <option value="coding">Coding</option>
-            </select>
+              <div>
+                <label htmlFor="quiz-diff" className="block text-xs font-semibold text-ink-secondary mb-1">
+                  3. Difficulty
+                </label>
+                <select
+                  id="quiz-diff"
+                  value={difficultyChoice}
+                  onChange={(e) => setDifficultyChoice(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium"
+                >
+                  <option value={1}>Beginner</option>
+                  <option value={2}>Intermediate</option>
+                  <option value={3}>Advanced</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="quiz-count" className="block text-xs font-semibold text-ink-secondary mb-1">
+                  4. Questions &amp; Timer
+                </label>
+                <div className="flex gap-1.5">
+                  <select
+                    id="quiz-count"
+                    aria-label="Question count"
+                    value={questionCount}
+                    onChange={(e) => setQuestionCount(Number(e.target.value))}
+                    className="w-1/2 px-2 py-2 rounded-xl border text-xs font-medium"
+                  >
+                    <option value={3}>3 Qs</option>
+                    <option value={5}>5 Qs</option>
+                    <option value={10}>10 Qs</option>
+                  </select>
+                  <select
+                    aria-label="Time limit"
+                    value={timeLimitMins}
+                    onChange={(e) => setTimeLimitMins(Number(e.target.value))}
+                    className="w-1/2 px-2 py-2 rounded-xl border text-xs font-medium"
+                  >
+                    <option value={5}>5 min</option>
+                    <option value={10}>10 min</option>
+                    <option value={15}>15 min</option>
+                    <option value={0}>Untimed</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  disabled={generatingQuiz}
+                  onClick={() => void startTimedQuiz()}
+                  className="w-full px-4 py-2 rounded-xl bg-brand-navy text-white text-xs sm:text-sm font-semibold disabled:opacity-50"
+                >
+                  {generatingQuiz ? 'Generating Quiz...' : 'Start Timed Quiz'}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
 
       {tab === 'quiz' && (
         <div className="space-y-4">
+          {questions.length === 0 && !quizResult && (
+            <div className="card-surface p-6 text-center space-y-2">
+              <Sparkles className="w-6 h-6 text-brand-blue mx-auto" />
+              <div className="font-semibold text-sm">Choose your Subject or Topic and Time Limit above</div>
+              <p className="text-xs text-ink-secondary max-w-lg mx-auto">
+                No subject is assumed by default. Pick any subject or enter any custom topic, set your timer, and click <strong>Start Timed Quiz</strong> to generate tailored questions with full score &amp; improvement coaching.
+              </p>
+            </div>
+          )}
+
+          {questions.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+              <span className="text-ink-secondary">
+                {quizSourceMode === 'live_ai' ? 'AI-Generated Quiz for your chosen topic' : 'Curriculum Bank Quiz'} · {questions.length} question(s)
+              </span>
+              {secondsLeft !== null && (
+                <span className="inline-flex items-center gap-1.5 font-bold px-3 py-1 rounded-full tint-amber">
+                  <Clock className="w-3.5 h-3.5" />
+                  Time Left: {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}
+                </span>
+              )}
+            </div>
+          )}
           {questions.map((q) => (
             <fieldset key={q.question_id} className="card-surface p-5 space-y-3">
               <div className="flex items-center justify-between gap-2 text-xs text-ink-secondary flex-wrap">
@@ -331,13 +452,15 @@ export const PracticePage: React.FC = () => {
             </fieldset>
           ))}
 
-          <button
-            type="button"
-            onClick={() => void submitQuiz()}
-            className="px-6 py-3 rounded-xl bg-brand-blue text-white font-semibold"
-          >
-            Submit Practice & Run Mistake Detective
-          </button>
+          {questions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void submitQuiz(false)}
+              className="px-6 py-3 rounded-xl bg-brand-blue text-white font-semibold"
+            >
+              Submit Practice & Run Mistake Detective
+            </button>
+          )}
 
           {quizResult && (
             <section className="card-surface p-5 space-y-4">
@@ -384,6 +507,52 @@ export const PracticePage: React.FC = () => {
                     </div>
                   </div>
                 ))}
+              </div>
+
+              <div className="p-4 rounded-xl border border-[var(--color-border)] bg-surface-subtle space-y-2.5">
+                <div className="font-bold text-sm">How to Improve — Different Ways to Master This Topic</div>
+                <p className="text-xs text-ink-secondary">
+                  Pick the learning style that works best for you to strengthen weak areas:
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(`/tutor?prompt=${encodeURIComponent(`Explain ${customTopic || subjectFilter || 'this topic'} with a visual diagram and comparison table`)}`)
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-brand-blue text-white text-xs font-semibold"
+                  >
+                    Visual Diagram &amp; Table
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(`/tutor?prompt=${encodeURIComponent(`Explain ${customTopic || subjectFilter || 'this topic'} in simpler everyday words from zero`)}`)
+                    }
+                    className="px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-surface-card text-xs font-semibold"
+                  >
+                    Simpler Explanation
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(`/tutor?prompt=${encodeURIComponent(`Show a step-by-step worked example of ${customTopic || subjectFilter || 'this topic'}`)}`)
+                    }
+                    className="px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-surface-card text-xs font-semibold"
+                  >
+                    Worked Example
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTbTopic(customTopic || subjectFilter || '');
+                      setTab('teachback');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-brand-teal text-white text-xs font-semibold"
+                  >
+                    Explain in My Words (Teach-Back)
+                  </button>
+                </div>
               </div>
             </section>
           )}

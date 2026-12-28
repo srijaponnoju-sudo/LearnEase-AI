@@ -295,6 +295,106 @@ def get_practice_questions(
     return unique_items
 
 
+@router.post("/assessments/generate-quiz")
+async def generate_subject_quiz(
+    payload: dict,
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """Generate a timed, subject-specific quiz using Live AI (when available) or filtered curriculum bank."""
+    import json
+    import re
+    import uuid
+    from app.services.ai_provider import ai_manager
+
+    subject = str(payload.get("subject") or "").strip()
+    topic = str(payload.get("topic") or "").strip()
+    difficulty = max(1, min(3, int(payload.get("difficulty") or 2)))
+    count = max(1, min(10, int(payload.get("count") or 5)))
+    time_limit_minutes = max(0, min(60, int(payload.get("time_limit_minutes") or 10)))
+    language = str(payload.get("language") or "en").strip()
+
+    if not subject and not topic:
+        raise HTTPException(status_code=400, detail="Please choose a subject or enter a topic.")
+
+    target_label = f"{subject} — {topic}" if subject and topic else (topic or subject)
+    lang_label = {"te": "Telugu (with English technical terms)", "hi": "Hindi (with English technical terms)"}.get(
+        language, "clear English"
+    )
+
+    sys_prompt = (
+        "You are an expert educational assessment designer. "
+        "Return ONLY a valid JSON array of MCQ objects with zero markdown fences or commentary. "
+        "Each object MUST have: question_text (str), options (array of exactly 4 distinct strings), "
+        "expected_answer (string matching one of options verbatim), hint (str), explanation (str), topic (str)."
+    )
+    usr_prompt = (
+        f"Create {count} accurate, unambiguous multiple-choice questions on: {target_label}.\n"
+        f"Difficulty level: {difficulty} (1=Beginner, 2=Intermediate, 3=Advanced).\n"
+        f"Language: {lang_label}.\n"
+        "Ensure factual and mathematical correctness. Return ONLY the JSON array."
+    )
+
+    llm_res = await ai_manager.generate(
+        system_prompt=sys_prompt,
+        user_prompt=usr_prompt,
+        fallback_text="",
+        temperature=0.3,
+    )
+
+    generated_qs: list[dict] = []
+    if llm_res.ai_mode == "live" and llm_res.text.strip():
+        raw = llm_res.text.strip()
+        m = re.search(r"\[[\s\S]*\]", raw)
+        if m:
+            try:
+                parsed = json.loads(m.group(0))
+                if isinstance(parsed, list):
+                    for idx, item in enumerate(parsed[:count]):
+                        if not isinstance(item, dict):
+                            continue
+                        opts = [str(o) for o in (item.get("options") or []) if str(o).strip()]
+                        exp = str(item.get("expected_answer") or "").strip()
+                        qt = str(item.get("question_text") or "").strip()
+                        if qt and len(opts) >= 2 and exp in opts:
+                            generated_qs.append(
+                                {
+                                    "question_id": f"ai-{uuid.uuid4().hex[:8]}-{idx}",
+                                    "subject": subject or topic,
+                                    "topic": str(item.get("topic") or topic or subject),
+                                    "difficulty": difficulty,
+                                    "question_type": "mcq",
+                                    "question_text": qt,
+                                    "options": opts[:4],
+                                    "expected_answer": exp,
+                                    "hint": str(item.get("hint") or "Think through the core principle."),
+                                    "explanation": str(item.get("explanation") or ""),
+                                }
+                            )
+            except Exception:
+                generated_qs = []
+
+    if generated_qs:
+        return {
+            "questions": generated_qs,
+            "time_limit_minutes": time_limit_minutes,
+            "source_mode": "live_ai",
+            "provider_model": llm_res.model,
+        }
+
+    bank = get_questions_for_selection(subject=subject or None)
+    if topic:
+        t_low = topic.lower()
+        filtered = [q for q in bank if t_low in q["topic"].lower() or t_low in q["question_text"].lower()]
+        if filtered:
+            bank = filtered
+    return {
+        "questions": bank[:count],
+        "time_limit_minutes": time_limit_minutes,
+        "source_mode": "curriculum_bank",
+        "provider_model": "curriculum_catalog",
+    }
+
+
 @router.post("/assessments/submit", response_model=AssessmentSubmitResponse)
 def submit_assessment(
     payload: AssessmentSubmitRequest,
