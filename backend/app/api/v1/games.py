@@ -300,6 +300,55 @@ def get_analytics_overview(current_user: User = Depends(get_current_user), db: S
     }
 
 
+@router.get("/analytics/pilot-comparison")
+def get_pilot_pre_post_comparison(
+    current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict:
+    """Compare real persisted Pre-Test (diagnostic) vs Post-Test (practice/quiz/post_test) scores per topic."""
+    attempts = db.scalars(
+        select(AssessmentAttempt)
+        .where(AssessmentAttempt.user_id == current_user.id)
+        .order_by(AssessmentAttempt.submitted_at.asc())
+    ).all()
+
+    by_topic: dict[str, dict] = {}
+    for a in attempts:
+        pct = round((a.score / max(1.0, a.max_score)) * 100.0, 1)
+        bucket = by_topic.setdefault(a.topic, {"topic": a.topic, "subject": a.subject, "pre": [], "post": []})
+        if a.assessment_type == "diagnostic":
+            bucket["pre"].append(pct)
+        else:
+            bucket["post"].append(pct)
+
+    comparisons = []
+    for entry in by_topic.values():
+        if entry["pre"] and entry["post"]:
+            pre_pct = round(entry["pre"][0], 1)
+            post_pct = round(entry["post"][-1], 1)
+            comparisons.append(
+                {
+                    "topic": entry["topic"],
+                    "subject": entry["subject"],
+                    "pre_test_pct": pre_pct,
+                    "post_test_pct": post_pct,
+                    "gain_pct": round(post_pct - pre_pct, 1),
+                    "attempts_count": len(entry["pre"]) + len(entry["post"]),
+                }
+            )
+
+    avg_gain = round(sum(c["gain_pct"] for c in comparisons) / len(comparisons), 1) if comparisons else 0.0
+    return {
+        "has_pilot_data": len(comparisons) > 0,
+        "average_gain_pct": avg_gain,
+        "comparisons": comparisons,
+        "note": (
+            "Computed strictly from your persisted diagnostic (pre-test) and practice/quiz (post-test) attempts."
+            if comparisons
+            else "No paired pre-test (diagnostic) and post-test (practice/quiz) attempts recorded yet."
+        ),
+    }
+
+
 @router.get("/offline/packs")
 def get_offline_download_packs(
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db)

@@ -96,11 +96,15 @@ test.describe('LearnEase AI Universal Learner & AI Agent E2E', () => {
     expect(hasDark).toBe(true);
     await page.getByLabel(/Dark Theme/i).uncheck();
 
-    // 11. Mobile viewport layout check (no severe horizontal overflow)
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/dashboard');
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow).toBeLessThanOrEqual(4);
+    // 11. Low-end phone (360px) and mobile (390px) layout checks (no horizontal overflow)
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 740 });
+      for (const route of ['/dashboard', '/my-learning', '/tutor']) {
+        await page.goto(route);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        expect(overflow).toBeLessThanOrEqual(4);
+      }
+    }
 
     // 12. Logout & Login again verifying persistence (supports EN/TE/HI localized label)
     await page.setViewportSize({ width: 1280, height: 800 });

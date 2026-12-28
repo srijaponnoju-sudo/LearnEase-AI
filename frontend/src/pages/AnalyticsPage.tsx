@@ -25,14 +25,32 @@ interface AnalyticsPayload {
   methodology_note: string;
 }
 
+interface PilotComparisonPayload {
+  has_pilot_data: boolean;
+  average_gain_pct: number;
+  comparisons: Array<{
+    topic: string;
+    subject: string;
+    pre_test_pct: number;
+    post_test_pct: number;
+    gain_pct: number;
+    attempts_count: number;
+  }>;
+  note: string;
+}
+
 export const AnalyticsPage: React.FC = () => {
   const { t } = useApp();
   const [data, setData] = useState<AnalyticsPayload | null>(null);
+  const [pilot, setPilot] = useState<PilotComparisonPayload | null>(null);
 
   useEffect(() => {
     apiRequest<AnalyticsPayload>('/analytics/overview')
       .then(setData)
       .catch(() => setData(null));
+    apiRequest<PilotComparisonPayload>('/analytics/pilot-comparison')
+      .then(setPilot)
+      .catch(() => setPilot(null));
   }, []);
 
   if (!data) {
@@ -152,6 +170,35 @@ export const AnalyticsPage: React.FC = () => {
             </div>
           </section>
         </div>
+      )}
+
+      {pilot && (
+        <section className="card-surface p-5 space-y-3" aria-label="Pilot Pre-Test vs Post-Test Comparison">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-base">Pilot Pre-Test vs Post-Test Comparison</h2>
+            {pilot.has_pilot_data && (
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-full tint-teal text-status-success">
+                Avg Gain: {pilot.average_gain_pct >= 0 ? '+' : ''}{pilot.average_gain_pct}%
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-ink-secondary">{pilot.note}</p>
+          {pilot.has_pilot_data && (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {pilot.comparisons.map((c) => (
+                <div key={c.topic} className="p-3 rounded-xl border border-[var(--color-border)] text-xs space-y-1">
+                  <div className="font-semibold text-sm">{c.topic}</div>
+                  <div className="text-ink-secondary">
+                    Pre-Test: <strong>{c.pre_test_pct}%</strong> · Post-Test: <strong>{c.post_test_pct}%</strong>
+                  </div>
+                  <div className={c.gain_pct >= 0 ? 'text-status-success font-semibold' : 'text-status-warning font-semibold'}>
+                    Gain: {c.gain_pct >= 0 ? '+' : ''}{c.gain_pct}% ({c.attempts_count} attempts)
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

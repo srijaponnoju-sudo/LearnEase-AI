@@ -23,6 +23,7 @@ build/
 
 # Database & user runtime uploads
 *.db
+backups/
 *.sqlite
 *.sqlite3
 storage/
