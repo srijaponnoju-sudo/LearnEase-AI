@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
-from app.api.v1 import agent, auth, documents, games, learning, profile, teachers_admin, tutor
+from app.api.v1 import agent, auth, documents, games, labs, learning, profile, teachers_admin, tutor
 from app.core.config import get_settings
 from app.core.logging_config import configure_logging
 from app.core.rate_limit import limiter
@@ -83,6 +83,7 @@ def create_app() -> FastAPI:
     app.include_router(learning.router, prefix=api_prefix)
     app.include_router(games.router, prefix=api_prefix)
     app.include_router(teachers_admin.router, prefix=api_prefix)
+    app.include_router(labs.router, prefix=api_prefix)
 
     return app
 

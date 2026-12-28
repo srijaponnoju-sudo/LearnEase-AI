@@ -13,6 +13,7 @@ const TutorPage = lazy(() => import('./pages/TutorPage').then((m) => ({ default:
 const LibraryPage = lazy(() => import('./pages/LibraryPage').then((m) => ({ default: m.LibraryPage })));
 const PracticePage = lazy(() => import('./pages/PracticePage').then((m) => ({ default: m.PracticePage })));
 const GamesPage = lazy(() => import('./pages/GamesPage').then((m) => ({ default: m.GamesPage })));
+const LabsPage = lazy(() => import('./pages/LabsPage').then((m) => ({ default: m.LabsPage })));
 const IntelligencePage = lazy(() => import('./pages/IntelligencePage').then((m) => ({ default: m.IntelligencePage })));
 const RevisionPage = lazy(() => import('./pages/RevisionPage').then((m) => ({ default: m.RevisionPage })));
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })));
@@ -67,6 +68,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/practice" element={<PracticePage />} />
           <Route path="/games" element={<GamesPage />} />
+          <Route path="/labs" element={<LabsPage />} />
           <Route path="/intelligence" element={<IntelligencePage />} />
           <Route path="/revision" element={<RevisionPage />} />
           <Route path="/analytics" element={<AnalyticsPage />} />

@@ -6,6 +6,7 @@ import {
   BookOpen,
   Brain,
   CalendarClock,
+  FlaskConical,
   Gamepad2,
   GraduationCap,
   Home,
@@ -88,6 +89,7 @@ export const Layout: React.FC = () => {
         items: [
           { to: '/practice', label: t.nav.practice, icon: Sparkles },
           { to: '/games', label: t.nav.games, icon: Gamepad2 },
+          { to: '/labs', label: t.nav.labs, icon: FlaskConical },
         ],
       },
       {

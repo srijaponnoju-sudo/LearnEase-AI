@@ -100,8 +100,8 @@ describe('LearnEase AI Frontend Rehabilitation Tests', () => {
     expect(TRANSLATIONS.te.nav.tutor).toContain('AI');
     expect(TRANSLATIONS.hi.nav.tutor).toContain('AI');
     expect(TRANSLATIONS.en.nav.tutor).toBe('AI Tutor');
-    expect(Object.keys(TRANSLATIONS.te.nav)).toHaveLength(13);
-    expect(Object.keys(TRANSLATIONS.hi.nav)).toHaveLength(13);
+    expect(Object.keys(TRANSLATIONS.te.nav)).toHaveLength(14);
+    expect(Object.keys(TRANSLATIONS.hi.nav)).toHaveLength(14);
   });
 
   it('applies accessibility toggles (dark mode, high contrast, reduced motion) to documentElement', async () => {
