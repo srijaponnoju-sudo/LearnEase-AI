@@ -320,7 +320,7 @@ export const TutorPage: React.FC = () => {
 
   useEffect(() => {
     if (asking || (activeSession && activeSession.messages.length > 0)) {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      chatEndRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'end' });
     }
   }, [activeSession?.messages.length, asking]);
 
