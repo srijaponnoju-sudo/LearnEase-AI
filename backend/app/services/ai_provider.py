@@ -72,7 +72,7 @@ class GeminiProvider(BaseLLMProvider):
     def __init__(self, api_key: str, model: str) -> None:
         self.name = "gemini"
         self._api_key = api_key.strip()
-        self.model = model.strip() or "gemini-2.0-flash"
+        self.model = model.strip() or "gemini-2.5-flash"
 
     def is_configured(self) -> bool:
         return bool(self._api_key)
