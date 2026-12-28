@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     ai_provider: str = "auto"
     ai_fallback_provider: str = ""
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.8-flash"
     groq_api_key: str = ""
     groq_model: str = "llama-3.3-70b-versatile"
     openai_compatible_api_key: str = ""

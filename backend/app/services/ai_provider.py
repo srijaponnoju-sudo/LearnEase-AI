@@ -72,7 +72,7 @@ class GeminiProvider(BaseLLMProvider):
     def __init__(self, api_key: str, model: str) -> None:
         self.name = "gemini"
         self._api_key = api_key.strip()
-        self.model = model.strip() or "gemini-2.5-flash"
+        self.model = model.strip() or "gemini-3.8-flash"
 
     def is_configured(self) -> bool:
         return bool(self._api_key)
@@ -89,7 +89,7 @@ class GeminiProvider(BaseLLMProvider):
     ) -> str:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         body = {
-            "system_instruction": {"parts": [{"text": system_prompt}]},
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
             "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens},
         }
