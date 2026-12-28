@@ -9,8 +9,22 @@ from app.core.rate_limit import limiter
 from app.core.security import create_token, decode_token
 from app.db.session import get_db
 from app.models.models import User
-from app.schemas.auth import LoginRequest, RefreshRequest, RegisterRequest, TokenResponse, UserSummary
-from app.services.auth_service import authenticate_user, delete_personal_account, register_user
+from app.schemas.auth import (
+    ForgotPasswordRequest,
+    LoginRequest,
+    RefreshRequest,
+    RegisterRequest,
+    ResetPasswordRequest,
+    TokenResponse,
+    UserSummary,
+)
+from app.services.auth_service import (
+    authenticate_user,
+    delete_personal_account,
+    register_user,
+    request_password_reset,
+    reset_password_with_code,
+)
 
 
 router = APIRouter(tags=["auth"])
@@ -56,10 +70,45 @@ def refresh_tokens(payload: RefreshRequest, db: Session = Depends(get_db)) -> To
     user = db.get(User, int(decoded["sub"]))
     if user is None or user.is_deleted or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not active.")
+    if int(decoded.get("tv", 1)) != int(user.token_version):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired. Please sign in again.")
 
-    access = create_token(str(user.id), user.role, "access")
-    new_refresh = create_token(str(user.id), user.role, "refresh")
+    access = create_token(str(user.id), user.role, "access", token_version=user.token_version)
+    new_refresh = create_token(str(user.id), user.role, "refresh", token_version=user.token_version)
     return TokenResponse(access_token=access, refresh_token=new_refresh, user=_to_user_summary(user))
+
+
+@router.post("/auth/forgot-password")
+@limiter.limit("5/minute")
+def forgot_password(
+    request: Request,
+    payload: ForgotPasswordRequest,
+    db: Session = Depends(get_db),
+) -> dict:
+    request_password_reset(db, payload.email)
+    return {
+        "status": "ok",
+        "message": "If that email is registered, a 6-digit reset code has been sent (valid for 10 minutes).",
+    }
+
+
+@router.post("/auth/reset-password")
+@limiter.limit("10/minute")
+def reset_password(
+    request: Request,
+    payload: ResetPasswordRequest,
+    db: Session = Depends(get_db),
+) -> dict:
+    reset_password_with_code(
+        db,
+        email=payload.email,
+        code=payload.code,
+        new_password=payload.new_password,
+    )
+    return {
+        "status": "ok",
+        "message": "Password updated. All previous sessions have been signed out; please sign in with your new password.",
+    }
 
 
 @router.get("/users/me", response_model=UserSummary)

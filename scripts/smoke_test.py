@@ -53,7 +53,7 @@ def main() -> int:
             json={
                 "email": "smoke_check@example.com",
                 "full_name": "Smoke Tester",
-                "password": "StrongPassword123",
+                "password": "Str0ng!1",
                 "role": "student",
             },
             timeout=5.0,

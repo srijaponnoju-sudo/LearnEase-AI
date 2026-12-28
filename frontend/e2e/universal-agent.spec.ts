@@ -5,7 +5,7 @@ test.describe('LearnEase AI Universal Learner & AI Agent E2E', () => {
     page,
   }) => {
     const email = `e2e_${Date.now()}@example.com`;
-    const password = 'StrongPassword123';
+    const password = 'Str0ng!1';
 
     // 1. Landing Page -> Register
     await page.goto('/');

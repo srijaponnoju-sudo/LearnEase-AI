@@ -9,7 +9,7 @@ def _register_and_auth(client: TestClient, email: str) -> dict:
         json={
             "email": email,
             "full_name": "Four Module Tester",
-            "password": "StrongPassword123",
+            "password": "Str0ng!1",
             "role": "student",
             "preferred_language": "en",
         },

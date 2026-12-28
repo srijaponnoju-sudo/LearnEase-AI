@@ -44,6 +44,14 @@ class Settings(BaseSettings):
     tesseract_cmd: str = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # Optional SMTP settings for Forgot Password 6-digit reset emails
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "noreply@learnease.local"
+    smtp_use_tls: bool = True
+
     model_config = SettingsConfigDict(
         env_file=str(ROOT_DIR / ".env"),
         env_file_encoding="utf-8",

@@ -9,7 +9,7 @@ def _reg(client: TestClient, email: str, role: str = "student") -> dict:
         json={
             "email": email,
             "full_name": f"{role.title()} User",
-            "password": "StrongPassword123",
+            "password": "Str0ng!1",
             "role": role,
             "preferred_language": "en",
         },

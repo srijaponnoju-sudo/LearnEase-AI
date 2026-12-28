@@ -1,5 +1,7 @@
 """Password hashing, JWT token management, and security helpers."""
 
+import hashlib
+import hmac
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 
@@ -26,13 +28,25 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
+def hash_reset_code(code: str) -> str:
+    """Hash a 6-digit password reset code using HMAC-SHA256 with the app secret key."""
+    settings = get_settings()
+    return hmac.new(settings.secret_key.encode("utf-8"), code.strip().encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def verify_reset_code(code: str, code_hash: str) -> bool:
+    """Constant-time verification of a 6-digit reset code against its stored HMAC hash."""
+    return hmac.compare_digest(hash_reset_code(code), code_hash)
+
+
 def create_token(
     subject: str,
     role: str,
     token_type: str = "access",
     expires_delta: Optional[timedelta] = None,
+    token_version: int = 1,
 ) -> str:
-    """Create a signed JWT token."""
+    """Create a signed JWT token bound to the user's current token_version."""
     settings = get_settings()
     now = datetime.now(timezone.utc)
     if expires_delta is None:
@@ -45,6 +59,7 @@ def create_token(
         "sub": subject,
         "role": role,
         "type": token_type,
+        "tv": token_version,
         "iat": now,
         "exp": now + expires_delta,
     }

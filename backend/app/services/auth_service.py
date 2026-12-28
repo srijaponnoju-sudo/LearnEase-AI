@@ -1,19 +1,31 @@
 """Authentication, user profile, onboarding, and GDPR-style personal data deletion."""
 
 import json
-from datetime import datetime, timezone
+import logging
+import secrets
+import smtplib
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from typing import Tuple
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.deps import record_audit_log
-from app.core.security import create_token, hash_password, verify_password
+from app.core.security import (
+    create_token,
+    hash_password,
+    hash_reset_code,
+    verify_password,
+    verify_reset_code,
+)
 from app.models.models import (
     AccessibilityPreference,
     GamificationWallet,
     LearnerProfile,
+    PasswordResetCode,
     User,
 )
 from app.schemas.auth import (
@@ -22,6 +34,8 @@ from app.schemas.auth import (
     ProfilePreferencesPatchRequest,
     RegisterRequest,
 )
+
+logger = logging.getLogger("learnease.auth")
 
 
 def register_user(db: Session, payload: RegisterRequest) -> Tuple[User, str, str]:
@@ -66,8 +80,8 @@ def register_user(db: Session, payload: RegisterRequest) -> Tuple[User, str, str
     db.commit()
     db.refresh(user)
 
-    access = create_token(str(user.id), user.role, "access")
-    refresh = create_token(str(user.id), user.role, "refresh")
+    access = create_token(str(user.id), user.role, "access", token_version=user.token_version)
+    refresh = create_token(str(user.id), user.role, "refresh", token_version=user.token_version)
     return user, access, refresh
 
 
@@ -85,9 +99,127 @@ def authenticate_user(db: Session, email: str, password: str) -> Tuple[User, str
             detail="Invalid email or password.",
         )
 
-    access = create_token(str(user.id), user.role, "access")
-    refresh = create_token(str(user.id), user.role, "refresh")
+    access = create_token(str(user.id), user.role, "access", token_version=user.token_version)
+    refresh = create_token(str(user.id), user.role, "refresh", token_version=user.token_version)
     return user, access, refresh
+
+
+def send_reset_email(to_email: str, code: str) -> None:
+    """Send a 6-digit password reset code using SMTP settings from .env (safe no-op if unconfigured)."""
+    settings = get_settings()
+    if not settings.smtp_host.strip():
+        logger.info("SMTP_HOST not configured; password reset code generated without SMTP delivery.")
+        return
+
+    msg = EmailMessage()
+    msg["Subject"] = "LearnEase AI — Your 6-digit Password Reset Code"
+    msg["From"] = settings.smtp_from
+    msg["To"] = to_email
+    msg.set_content(
+        f"Your LearnEase AI password reset code is: {code}\n\n"
+        "This code expires in 10 minutes and can only be used once.\n"
+        "If you did not request a password reset, you can safely ignore this email."
+    )
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as server:
+        if settings.smtp_use_tls:
+            server.starttls()
+        if settings.smtp_user.strip():
+            server.login(settings.smtp_user, settings.smtp_password)
+        server.send_message(msg)
+
+
+def request_password_reset(db: Session, email: str) -> None:
+    """Generate a hashed, single-use, 10-minute 6-digit code without revealing account existence."""
+    normalized = email.strip().lower()
+    user = db.scalar(select(User).where(User.email == normalized))
+    if user is None or user.is_deleted or not user.is_active:
+        return
+
+    prior_codes = db.scalars(
+        select(PasswordResetCode).where(
+            PasswordResetCode.user_id == user.id,
+            PasswordResetCode.used.is_(False),
+        )
+    ).all()
+    for pc in prior_codes:
+        pc.used = True
+
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=10)
+    db.add(
+        PasswordResetCode(
+            user_id=user.id,
+            code_hash=hash_reset_code(code),
+            expires_at=expires_at,
+            attempts=0,
+            used=False,
+        )
+    )
+    record_audit_log(
+        db,
+        user_id=user.id,
+        action="password_reset_requested",
+        resource_type="user",
+        resource_id=str(user.id),
+    )
+    db.commit()
+    try:
+        send_reset_email(user.email, code)
+    except Exception as exc:
+        logger.warning("SMTP delivery failed (%s); code remains stored hashed.", type(exc).__name__)
+
+
+def reset_password_with_code(db: Session, *, email: str, code: str, new_password: str) -> None:
+    """Verify 6-digit code (10 min, single use, max 5 attempts), update password, and invalidate old sessions."""
+    normalized = email.strip().lower()
+    user = db.scalar(select(User).where(User.email == normalized))
+    if user is None or user.is_deleted or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset code.")
+
+    record = db.scalar(
+        select(PasswordResetCode)
+        .where(
+            PasswordResetCode.user_id == user.id,
+            PasswordResetCode.used.is_(False),
+        )
+        .order_by(PasswordResetCode.created_at.desc())
+    )
+    if record is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset code.")
+
+    now = datetime.now(timezone.utc)
+    exp = record.expires_at if record.expires_at.tzinfo else record.expires_at.replace(tzinfo=timezone.utc)
+    if exp < now:
+        record.used = True
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset code has expired.")
+
+    if record.attempts >= 5:
+        record.used = True
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Maximum 5 verification attempts exceeded. Please request a new reset code.",
+        )
+
+    if not verify_reset_code(code, record.code_hash):
+        record.attempts += 1
+        if record.attempts >= 5:
+            record.used = True
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired reset code.")
+
+    record.used = True
+    user.password_hash = hash_password(new_password)
+    user.token_version += 1
+    record_audit_log(
+        db,
+        user_id=user.id,
+        action="password_reset_completed",
+        resource_type="user",
+        resource_id=str(user.id),
+    )
+    db.commit()
 
 
 def _derive_teaching_mode(

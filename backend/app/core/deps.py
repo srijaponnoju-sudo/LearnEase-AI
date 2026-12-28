@@ -49,6 +49,11 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account not active.",
         )
+    if int(payload.get("tv", 1)) != int(user.token_version):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expired due to password reset or sign out. Please sign in again.",
+        )
     return user
 
 

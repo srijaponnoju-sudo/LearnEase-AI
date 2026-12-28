@@ -98,7 +98,7 @@ def client() -> Generator[TestClient, None, None]:
 def register_and_login(client: TestClient, email: str, role: str = "student", name: str = "Test Learner") -> dict:
     res = client.post(
         "/api/v1/auth/register",
-        json={"email": email, "full_name": name, "password": "StrongPassword123", "role": role},
+        json={"email": email, "full_name": name, "password": "Str0ng!1", "role": role},
     )
     assert res.status_code == 201, res.text
     data = res.json()

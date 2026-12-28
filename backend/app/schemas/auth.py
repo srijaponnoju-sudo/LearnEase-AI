@@ -1,9 +1,10 @@
 """Schemas for authentication, users, learner onboarding profiles, and accessibility."""
 
+import re
 from datetime import datetime
 from typing import List, Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.schemas.common import (
     KnowledgeLevel,
@@ -18,12 +19,47 @@ from app.schemas.common import (
 )
 
 
+def validate_strict_password(password: str) -> str:
+    """Enforce exactly 8 characters with >=1 upper, >=1 lower, >=1 digit, >=1 symbol."""
+    if len(password) != 8:
+        raise ValueError("Password must be exactly 8 characters long.")
+    if not re.search(r"[A-Z]", password):
+        raise ValueError("Password must include at least one uppercase letter.")
+    if not re.search(r"[a-z]", password):
+        raise ValueError("Password must include at least one lowercase letter.")
+    if not re.search(r"\d", password):
+        raise ValueError("Password must include at least one number.")
+    if not re.search(r"[^A-Za-z0-9]", password):
+        raise ValueError("Password must include at least one symbol.")
+    return password
+
+
 class RegisterRequest(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=120)
-    password: str = Field(min_length=8, max_length=128)
+    password: str
     role: UserRole = "student"
     preferred_language: Optional[LanguageCode] = None
+
+    @field_validator("password")
+    @classmethod
+    def check_password_policy(cls, v: str) -> str:
+        return validate_strict_password(v)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def check_new_password_policy(cls, v: str) -> str:
+        return validate_strict_password(v)
 
 
 class LoginRequest(BaseModel):

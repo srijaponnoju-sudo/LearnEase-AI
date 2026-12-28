@@ -9,7 +9,7 @@ def _auth(client: TestClient, email: str, lang: str = "en") -> dict:
         json={
             "email": email,
             "full_name": "Part5 Learner",
-            "password": "StrongPassword123",
+            "password": "Str0ng!1",
             "role": "student",
             "preferred_language": lang,
         },

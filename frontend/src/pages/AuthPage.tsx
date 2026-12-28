@@ -22,7 +22,7 @@ export const AuthPage: React.FC = () => {
   const { loginSuccess, notify, t, language, setLanguage } = useApp();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const [mode, setMode] = useState<'login' | 'register'>(() =>
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(() =>
     searchParams.get('mode') === 'login' ? 'login' : 'register',
   );
 
@@ -33,13 +33,71 @@ export const AuthPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
+  const [resetCode, setResetCode] = useState('');
   const [role, setRole] = useState<'student' | 'teacher'>('student');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
+
+  const pwChecks = [
+    { label: 'Exactly 8 characters', ok: password.length === 8 },
+    { label: 'At least 1 uppercase letter (A-Z)', ok: /[A-Z]/.test(password) },
+    { label: 'At least 1 lowercase letter (a-z)', ok: /[a-z]/.test(password) },
+    { label: 'At least 1 number (0-9)', ok: /\d/.test(password) },
+    { label: 'At least 1 symbol (e.g. !@#$%)', ok: /[^A-Za-z0-9]/.test(password) },
+  ];
+  const pwValid = pwChecks.every((c) => c.ok);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setInfoMsg('');
+
+    if (mode === 'forgot') {
+      setSubmitting(true);
+      try {
+        const res = await apiRequest<{ message: string }>('/auth/forgot-password', {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        });
+        setInfoMsg(res.message);
+        setMode('reset');
+      } catch (err) {
+        setErrorMsg(err instanceof ApiError ? err.message : 'Unable to request reset code.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (mode === 'reset') {
+      if (!pwValid) {
+        setErrorMsg('Please satisfy all 5 password requirements before resetting.');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const res = await apiRequest<{ message: string }>('/auth/reset-password', {
+          method: 'POST',
+          body: JSON.stringify({ email, code: resetCode.trim(), new_password: password }),
+        });
+        setInfoMsg(res.message);
+        setPassword('');
+        setResetCode('');
+        setMode('login');
+      } catch (err) {
+        setErrorMsg(err instanceof ApiError ? err.message : 'Unable to reset password.');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (mode === 'register' && !pwValid) {
+      setErrorMsg('Please satisfy all 5 password requirements before creating your account.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const endpoint = mode === 'register' ? '/auth/register' : '/auth/login';
@@ -254,21 +312,82 @@ export const AuthPage: React.FC = () => {
                 />
               </div>
 
-              <div>
-                <label htmlFor="auth-password" className="block text-sm font-medium mb-1">
-                  Password (min 8 characters)
-                </label>
-                <input
-                  id="auth-password"
-                  type="password"
-                  required
-                  minLength={8}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full px-3.5 py-2.5 rounded-xl border"
-                />
-              </div>
+              {mode === 'reset' && (
+                <div>
+                  <label htmlFor="auth-reset-code" className="block text-sm font-medium mb-1">
+                    6-Digit Reset Code
+                  </label>
+                  <input
+                    id="auth-reset-code"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={resetCode}
+                    onChange={(e) => setResetCode(e.target.value)}
+                    placeholder="123456"
+                    className="w-full px-3.5 py-2.5 rounded-xl border tracking-widest"
+                  />
+                </div>
+              )}
+
+              {mode !== 'forgot' && (
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label htmlFor="auth-password" className="block text-sm font-medium">
+                      {mode === 'reset'
+                        ? 'New Password (exactly 8 characters)'
+                        : mode === 'register'
+                          ? 'Password (exactly 8 characters)'
+                          : 'Password'}
+                    </label>
+                    {mode === 'login' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setErrorMsg('');
+                          setInfoMsg('');
+                          setMode('forgot');
+                        }}
+                        className="text-xs font-semibold text-brand-blue hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="auth-password"
+                    type="password"
+                    required
+                    maxLength={mode === 'login' ? 128 : 8}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full px-3.5 py-2.5 rounded-xl border"
+                  />
+                  {(mode === 'register' || mode === 'reset') && (
+                    <ul className="mt-2 space-y-1 text-xs" aria-live="polite" aria-label="Strength checklist">
+                      {pwChecks.map((c) => (
+                        <li
+                          key={c.label}
+                          className={c.ok ? 'text-status-success font-medium' : 'text-ink-secondary'}
+                        >
+                          {c.ok ? '✓' : '○'} {c.label}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              {infoMsg && (
+                <div
+                  role="status"
+                  className="p-3 rounded-xl tint-teal border border-brand-teal text-brand-teal text-sm font-medium"
+                >
+                  {infoMsg}
+                </div>
+              )}
 
               {errorMsg && (
                 <div
@@ -282,10 +401,32 @@ export const AuthPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3 rounded-xl bg-brand-blue text-white font-semibold hover:opacity-95 disabled:opacity-60 shadow-sm"
+                className="w-full py-3 rounded-xl bg-brand-blue text-white font-semibold hover:opacity-95 disabled:opacity-60 shadow-sm min-h-[44px]"
               >
-                {submitting ? 'Please wait...' : mode === 'register' ? 'Create Account & Personalize' : 'Sign In'}
+                {submitting
+                  ? 'Please wait...'
+                  : mode === 'register'
+                    ? 'Create Account & Personalize'
+                    : mode === 'forgot'
+                      ? 'Send 6-Digit Reset Code'
+                      : mode === 'reset'
+                        ? 'Reset Password & Sign Out Old Sessions'
+                        : 'Sign In'}
               </button>
+
+              {(mode === 'forgot' || mode === 'reset') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg('');
+                    setInfoMsg('');
+                    setMode('login');
+                  }}
+                  className="w-full py-2 text-xs font-semibold text-brand-blue hover:underline"
+                >
+                  Back to Sign In
+                </button>
+              )}
             </form>
           </section>
         </div>

@@ -14,7 +14,7 @@ test.describe('LearnEase AI Part 6 — Complete Live Validation & Screenshots', 
     });
 
     const email = `part6_${Date.now()}@example.com`;
-    const password = 'StrongPassword123';
+    const password = 'Str0ng!1';
 
     // 1. Register & Path A Onboarding
     await page.goto('/auth?mode=register');
