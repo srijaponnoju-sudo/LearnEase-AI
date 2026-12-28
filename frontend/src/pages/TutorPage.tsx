@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -242,6 +242,9 @@ export const TutorPage: React.FC = () => {
   const [askBackText, setAskBackText] = useState('');
   const [askBackBusy, setAskBackBusy] = useState(false);
   const [askBackFeedback, setAskBackFeedback] = useState<string | null>(null);
+  const [extraQuizQs, setExtraQuizQs] = useState<PracticeQ[]>([]);
+  const [loadingMoreQs, setLoadingMoreQs] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
 
   const speechCaps = getSpeechCapabilities();
 
@@ -314,6 +317,40 @@ export const TutorPage: React.FC = () => {
   useEffect(() => {
     void loadGuidedState(activeGuidedTopic, activeGuidedSubject);
   }, [activeGuidedTopic, activeGuidedSubject, activeSession?.messages.length]);
+
+  useEffect(() => {
+    if (asking || (activeSession && activeSession.messages.length > 0)) {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+  }, [activeSession?.messages.length, asking]);
+
+  const generateMoreTutorQuestions = async () => {
+    if (!activeGuidedTopic || loadingMoreQs) return;
+    setLoadingMoreQs(true);
+    try {
+      const res = await apiRequest<{ questions: PracticeQ[] }>('/assessments/generate-quiz', {
+        method: 'POST',
+        body: JSON.stringify({
+          subject: activeGuidedSubject,
+          topic: activeGuidedTopic,
+          difficulty: lastAssistantMeta?.topic_progress?.active_difficulty || 2,
+          count: 5,
+          time_limit_minutes: 0,
+          language,
+        }),
+      });
+      if (res.questions.length > 0) {
+        setExtraQuizQs((prev) => [...prev, ...res.questions]);
+        notify(`Generated ${res.questions.length} more practice questions on ${activeGuidedTopic}!`, 'success');
+      } else {
+        notify('No additional questions generated right now.', 'info');
+      }
+    } catch {
+      notify('Could not generate more questions right now.', 'error');
+    } finally {
+      setLoadingMoreQs(false);
+    }
+  };
 
   const submitAskBack = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -626,7 +663,7 @@ export const TutorPage: React.FC = () => {
       <section className="card-surface p-4 grid sm:grid-cols-3 gap-3">
         <div>
           <label htmlFor="tutor-doc" className="block text-xs font-semibold text-ink-secondary mb-1">
-            Document Context (Optional)
+            Document Context (Optional — attach PDF for page citations)
           </label>
           <select
             id="tutor-doc"
@@ -639,12 +676,18 @@ export const TutorPage: React.FC = () => {
             }}
             className="w-full px-3 py-2 rounded-xl border text-sm"
           >
-            <option value="">General Learning (No document required)</option>
-            {docs.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.title} ({d.subject})
-              </option>
-            ))}
+            <option value="">General AI Mode (No uploaded document required)</option>
+            {[...docs]
+              .sort((a, b) => {
+                const matchA = activeGuidedSubject && a.subject.toLowerCase().includes(activeGuidedSubject.toLowerCase()) ? 0 : 1;
+                const matchB = activeGuidedSubject && b.subject.toLowerCase().includes(activeGuidedSubject.toLowerCase()) ? 0 : 1;
+                return matchA - matchB;
+              })
+              .map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.title} ({d.subject})
+                </option>
+              ))}
           </select>
         </div>
 
@@ -943,18 +986,20 @@ export const TutorPage: React.FC = () => {
 
         {/* Central AI Learning Workspace */}
         <div className="lg:col-span-9 space-y-4">
-          <div className="flex flex-wrap gap-2">
-            {PROMPT_STARTERS.map((sampleQ) => (
-              <button
-                key={sampleQ}
-                type="button"
-                onClick={() => void askAgent(sampleQ)}
-                className="text-xs px-3 py-1.5 rounded-full border border-[var(--color-border)] bg-surface-card hover:border-brand-blue"
-              >
-                {sampleQ}
-              </button>
-            ))}
-          </div>
+          {(!activeSession || activeSession.messages.length === 0) && (
+            <div className="flex flex-wrap gap-2">
+              {PROMPT_STARTERS.map((sampleQ) => (
+                <button
+                  key={sampleQ}
+                  type="button"
+                  onClick={() => void askAgent(sampleQ)}
+                  className="text-xs px-3 py-1.5 rounded-full border border-[var(--color-border)] bg-surface-card hover:border-brand-blue"
+                >
+                  {sampleQ}
+                </button>
+              ))}
+            </div>
+          )}
 
           <section
             className="card-surface p-4 sm:p-5 min-h-[380px] space-y-4"
@@ -1426,6 +1471,79 @@ export const TutorPage: React.FC = () => {
                 </button>
               </div>
             )}
+
+            {/* Unlimited Quiz Generator inside AI Tutor */}
+            {activeGuidedTopic && (
+              <div className="pt-2 border-t border-[var(--color-border)] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-brand-teal">
+                    Unlimited Practice on {activeGuidedTopic}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={loadingMoreQs}
+                    onClick={() => void generateMoreTutorQuestions()}
+                    className="px-3 py-1.5 rounded-xl bg-brand-teal text-white text-xs font-semibold disabled:opacity-50"
+                  >
+                    {loadingMoreQs ? 'Generating...' : '+ Generate 5 More Quiz Questions'}
+                  </button>
+                </div>
+                {extraQuizQs.map((pq) => {
+                  const fb = practiceFeedback[pq.question_id];
+                  return (
+                    <div
+                      key={pq.question_id}
+                      className="p-3.5 rounded-xl bg-surface-card border border-[var(--color-border)] space-y-2 text-xs"
+                    >
+                      <div className="font-semibold text-sm">{pq.question_text}</div>
+                      {pq.options && pq.options.length > 0 ? (
+                        <div className="grid sm:grid-cols-2 gap-1.5">
+                          {pq.options.map((opt) => (
+                            <label
+                              key={opt}
+                              className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer ${
+                                practiceDraft[pq.question_id] === opt
+                                  ? 'border-brand-blue tint-blue font-semibold'
+                                  : 'border-[var(--color-border)]'
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name={`extra-${pq.question_id}`}
+                                checked={practiceDraft[pq.question_id] === opt}
+                                onChange={() => setPracticeDraft((prev) => ({ ...prev, [pq.question_id]: opt }))}
+                              />
+                              <span>{opt}</span>
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <input
+                          value={practiceDraft[pq.question_id] || ''}
+                          onChange={(e) => setPracticeDraft((prev) => ({ ...prev, [pq.question_id]: e.target.value }))}
+                          placeholder="Type your answer..."
+                          className="w-full px-3 py-2 rounded-lg border text-xs"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleSubmitInlinePractice(pq)}
+                        className="px-3 py-1.5 rounded-lg bg-brand-teal text-white font-semibold"
+                      >
+                        Check Answer
+                      </button>
+                      {fb && (
+                        <div className={`p-2 rounded-lg ${fb.correct ? 'tint-teal text-status-success' : 'tint-amber text-status-warning'}`}>
+                          {fb.message}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div ref={chatEndRef} />
           </section>
 
           <form

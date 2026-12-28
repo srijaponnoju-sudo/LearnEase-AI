@@ -59,7 +59,7 @@ class ResponseGenerator:
         lesson_data = tool_outputs.get("generate_lesson")
         pq_data = tool_outputs.get("generate_practice_questions") or tool_outputs.get("generate_diagnostic_questions")
         if pq_data and pq_data.get("questions"):
-            practice_qs = [InlinePracticeQuestion(**q) for q in pq_data["questions"][:3]]
+            practice_qs = [InlinePracticeQuestion(**q) for q in pq_data["questions"][:5]]
 
         if plan.use_structured_lesson and lesson_data:
             structured_lesson = StructuredLesson(

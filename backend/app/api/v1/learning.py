@@ -144,6 +144,108 @@ def get_curriculum_subject_detail(
     }
 
 
+@router.post("/curriculum/ai-syllabus")
+async def generate_ai_syllabus(
+    payload: dict,
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """Generate a complete, up-to-date syllabus with chapters and subtopics for ANY chosen domain/board/subject."""
+    import json
+    import re
+    from app.services.ai_provider import ai_manager
+
+    stage_id = str(payload.get("stage_id") or "").strip()
+    board = str(payload.get("board") or "").strip()
+    subject = str(payload.get("subject") or "").strip()
+    custom_domain = str(payload.get("custom_domain") or "").strip()
+    language = str(payload.get("language") or "en").strip()
+
+    target = custom_domain or subject
+    if not target:
+        raise HTTPException(status_code=400, detail="Please choose a subject or enter a domain.")
+
+    context_parts = [p for p in (stage_id, board, target) if p]
+    lang_label = {"te": "Telugu (keep technical terms in English)", "hi": "Hindi (keep technical terms in English)"}.get(
+        language, "English"
+    )
+
+    sys_prompt = (
+        "You are an expert curriculum architect for Indian school boards (SSC/CBSE/ICSE), Intermediate, "
+        "Diploma, B.Tech Engineering, and universal career domains. "
+        "Return ONLY a valid JSON array of 6 to 8 syllabus unit objects (no markdown fences). "
+        "Each object MUST have: unit_number (int), title (str), subtopics (array of 3-5 specific topic strings), "
+        "learning_objective (str), prerequisites (array of 1-2 strings)."
+    )
+    usr_prompt = (
+        f"Generate the complete, updated syllabus and subtopic list for: {' | '.join(context_parts)}.\n"
+        f"Language: {lang_label}.\n"
+        "Cover all core units from fundamentals to advanced exam/career applications. Return ONLY the JSON array."
+    )
+
+    llm_res = await ai_manager.generate(
+        system_prompt=sys_prompt,
+        user_prompt=usr_prompt,
+        fallback_text="",
+        temperature=0.3,
+    )
+
+    units: list[dict] = []
+    if llm_res.ai_mode == "live" and llm_res.text.strip():
+        m = re.search(r"\[[\s\S]*\]", llm_res.text.strip())
+        if m:
+            try:
+                parsed = json.loads(m.group(0))
+                if isinstance(parsed, list):
+                    for idx, u in enumerate(parsed[:10], start=1):
+                        if not isinstance(u, dict):
+                            continue
+                        title = str(u.get("title") or "").strip()
+                        subs = [str(s).strip() for s in (u.get("subtopics") or []) if str(s).strip()]
+                        if title:
+                            units.append(
+                                {
+                                    "unit_number": int(u.get("unit_number") or idx),
+                                    "title": title,
+                                    "subtopics": subs or [title],
+                                    "learning_objective": str(u.get("learning_objective") or f"Master {title}"),
+                                    "prerequisites": [str(p) for p in (u.get("prerequisites") or [])],
+                                }
+                            )
+            except Exception:
+                units = []
+
+    if units:
+        return {
+            "subject": target,
+            "board": board,
+            "stage_id": stage_id,
+            "source_mode": "live_ai",
+            "provider_model": llm_res.model,
+            "units": units,
+        }
+
+    # Deterministic fallback structured syllabus
+    lessons = get_lessons_for_selection(education_level_id=stage_id or None, subjects=[target])
+    fallback_units = [
+        {
+            "unit_number": idx,
+            "title": ls["topic"],
+            "subtopics": ls.get("prerequisites", []) + [ls["topic"], f"Applications of {ls['topic']}"],
+            "learning_objective": ls.get("learning_objective", f"Understand {ls['topic']}"),
+            "prerequisites": ls.get("prerequisites", []),
+        }
+        for idx, ls in enumerate(lessons, start=1)
+    ]
+    return {
+        "subject": target,
+        "board": board,
+        "stage_id": stage_id,
+        "source_mode": "curriculum_catalog",
+        "provider_model": "curriculum_catalog",
+        "units": fallback_units,
+    }
+
+
 @router.get("/curriculum/courses")
 def list_custom_courses(
     current_user: User = Depends(get_current_user),

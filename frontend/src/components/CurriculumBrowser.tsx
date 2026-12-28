@@ -63,6 +63,18 @@ export const CurriculumBrowser: React.FC<CurriculumBrowserProps> = ({
   const [subjectDetail, setSubjectDetail] = useState<SubjectDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState('');
+  const [aiSyllabus, setAiSyllabus] = useState<{
+    source_mode: string;
+    units: Array<{
+      unit_number: number;
+      title: string;
+      subtopics: string[];
+      learning_objective: string;
+      prerequisites: string[];
+    }>;
+  } | null>(null);
+  const [loadingSyllabus, setLoadingSyllabus] = useState(false);
+  const [customDomain, setCustomDomain] = useState('');
 
   const loadCatalog = async () => {
     setLoading(true);
@@ -95,19 +107,33 @@ export const CurriculumBrowser: React.FC<CurriculumBrowserProps> = ({
   const inspectSubject = async (stageId: string, branchName: string, subj: string, boardName = selectedBoard) => {
     setSelectedSubject(subj);
     setLoadingDetail(true);
+    setLoadingSyllabus(true);
     setDetailError('');
+    setAiSyllabus(null);
     try {
-      const detail = await apiRequest<SubjectDetail>(
+      const detailPromise = apiRequest<SubjectDetail>(
         `/curriculum/subject-detail?stage_id=${encodeURIComponent(stageId)}&board=${encodeURIComponent(
           boardName,
         )}&subject=${encodeURIComponent(subj)}`,
       );
+      const syllabusPromise = apiRequest<typeof aiSyllabus>('/curriculum/ai-syllabus', {
+        method: 'POST',
+        body: JSON.stringify({
+          stage_id: stageId,
+          board: boardName,
+          subject: subj,
+        }),
+      }).catch(() => null);
+
+      const [detail, syl] = await Promise.all([detailPromise, syllabusPromise]);
       setSubjectDetail(detail);
+      setAiSyllabus(syl);
     } catch {
       setSubjectDetail(null);
       setDetailError('Could not load chapters and official textbook links.');
     } finally {
       setLoadingDetail(false);
+      setLoadingSyllabus(false);
     }
     if (onSelectSubject) {
       onSelectSubject(stageId, branchName, subj);
@@ -358,6 +384,80 @@ export const CurriculumBrowser: React.FC<CurriculumBrowserProps> = ({
                 </div>
               ) : subjectDetail ? (
                 <>
+                  {/* Full Updated AI Syllabus & Subtopics */}
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="text-xs font-bold uppercase tracking-wide text-brand-navy dark:text-brand-blue">
+                        Full Syllabus &amp; Subtopics ({selectedSubject})
+                      </div>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (customDomain.trim()) {
+                            void inspectSubject(currentStage.stage_id, currentBranch.name, customDomain.trim());
+                          }
+                        }}
+                        className="flex gap-1.5"
+                      >
+                        <input
+                          value={customDomain}
+                          onChange={(e) => setCustomDomain(e.target.value)}
+                          placeholder="Or any custom domain..."
+                          className="px-2.5 py-1 rounded-lg border border-[var(--color-border)] bg-surface-card text-xs"
+                        />
+                        <button
+                          type="submit"
+                          className="px-2.5 py-1 rounded-lg bg-brand-navy text-white text-xs font-semibold"
+                        >
+                          Load Syllabus
+                        </button>
+                      </form>
+                    </div>
+
+                    {loadingSyllabus ? (
+                      <p className="text-xs text-ink-secondary">Generating complete syllabus and subtopics...</p>
+                    ) : aiSyllabus && aiSyllabus.units.length > 0 ? (
+                      <div className="grid sm:grid-cols-2 gap-2.5">
+                        {aiSyllabus.units.map((u) => (
+                          <div
+                            key={u.unit_number}
+                            className="p-3 rounded-xl border border-[var(--color-border)] bg-surface-muted/40 space-y-2 text-xs"
+                          >
+                            <div className="font-bold text-ink-main">
+                              Unit {u.unit_number}: {u.title}
+                            </div>
+                            <p className="text-[11px] text-ink-secondary">{u.learning_objective}</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {u.subtopics.map((st) => (
+                                <Link
+                                  key={st}
+                                  to={`/tutor?prompt=${encodeURIComponent(`Teach me ${st} in ${selectedSubject}`)}&subject=${encodeURIComponent(selectedSubject)}`}
+                                  className="px-2 py-1 rounded-lg bg-surface-card border border-[var(--color-border)] hover:border-brand-blue text-[11px] font-medium"
+                                >
+                                  {st} →
+                                </Link>
+                              ))}
+                            </div>
+                            <div className="pt-1 flex gap-3">
+                              <Link
+                                to={`/tutor?prompt=${encodeURIComponent(`Teach me ${u.title} in ${selectedSubject}`)}&subject=${encodeURIComponent(selectedSubject)}`}
+                                className="font-semibold text-brand-blue hover:underline"
+                              >
+                                Study Unit →
+                              </Link>
+                              <Link
+                                to={`/practice?topic=${encodeURIComponent(u.title)}`}
+                                className="font-semibold text-brand-teal hover:underline"
+                              >
+                                Unlimited Timed Quiz
+                              </Link>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+
                   {subjectDetail.chapters.length > 0 ? (
                     <div className="grid sm:grid-cols-2 gap-2.5">
                       {subjectDetail.chapters.map((ch) => (

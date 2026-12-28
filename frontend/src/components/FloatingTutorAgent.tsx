@@ -1,19 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bot,
   Copy,
   Edit2,
   MessageSquarePlus,
+  Mic,
+  MicOff,
   RefreshCw,
   Send,
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiRequest, ApiError } from '../lib/api';
+import { getSpeechCapabilities, speakText, startSpeechRecognition, stopSpeaking } from '../lib/speech';
 
 interface ChatCitation {
   document_id: number;
@@ -52,8 +57,9 @@ export function triggerContextualTutor(detail: {
 }
 
 export const FloatingTutorAgent: React.FC = () => {
-  const { language, setLanguage, notify, t } = useApp();
+  const { language, setLanguage, updateA11y, notify, t } = useApp();
   const location = useLocation();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [sessions, setSessions] = useState<ChatSessionItem[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
@@ -63,6 +69,14 @@ export const FloatingTutorAgent: React.FC = () => {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [stopListenFn, setStopListenFn] = useState<(() => void) | null>(null);
+  const [avatarAction, setAvatarAction] = useState('Ready to guide you!');
+  const speechCaps = getSpeechCapabilities();
+
+  const companionEmoji = listening ? '👂' : sending ? '🤔' : speaking ? '🗣️' : '🤖';
   const [renaming, setRenaming] = useState(false);
   const [renameText, setRenameText] = useState('');
 
@@ -118,6 +132,8 @@ export const FloatingTutorAgent: React.FC = () => {
         }),
       });
       setActiveSessionId(res.session_id);
+      setAvatarAction('Answered! Ready for your next step.');
+      speakCompanion(res.answer);
       await loadSessions();
     } catch (err) {
       setErrorMsg(
@@ -202,14 +218,127 @@ export const FloatingTutorAgent: React.FC = () => {
     }
   };
 
+  const speakCompanion = (text: string) => {
+    if (!autoSpeak) return;
+    const clean = text.replace(/```[\s\S]*?```/g, ' Code shown on screen. ').replace(/[*_`#]+/g, '');
+    setSpeaking(true);
+    const ok = speakText(clean.slice(0, 600), language, () => setSpeaking(false));
+    if (!ok) setSpeaking(false);
+  };
+
+  const handleVoiceOrTypedCommand = (rawText: string) => {
+    const low = rawText.trim().toLowerCase();
+    const routes: Array<[string[], string, string]> = [
+      [['home', 'dashboard'], '/dashboard', 'Opening your Home Dashboard.'],
+      [['my learning', 'syllabus', 'curriculum', 'courses'], '/my-learning', 'Opening My Learning and full syllabus explorer.'],
+      [['ai tutor', 'open tutor', 'tutor page'], '/tutor', 'Opening the full AI Tutor workspace.'],
+      [['library', 'my library', 'upload', 'books', 'pdf'], '/library', 'Opening My Library where you can upload PDFs and study guides.'],
+      [['practice', 'quiz', 'mock test', 'exam'], '/practice', 'Opening Practice Centre for timed quizzes and Teach-Back.'],
+      [['game', 'games', 'challenge', 'leaderboard'], '/games', 'Opening Games and Challenges.'],
+      [['lab', 'labs', 'coding lab', 'science lab', 'career'], '/labs', 'Opening Coding Lab, Science Lab, and Career Prep.'],
+      [['intelligence', 'knowledge graph'], '/intelligence', 'Opening Learning Intelligence.'],
+      [['revision', 'spaced repetition', 'planner'], '/revision', 'Opening Revision Planner.'],
+      [['analytics', 'progress', 'report'], '/analytics', 'Opening Progress Analytics.'],
+      [['accessibility', 'font', 'contrast'], '/accessibility', 'Opening Accessibility Settings.'],
+      [['offline'], '/offline', 'Opening Offline Learning Packs.'],
+      [['settings', 'profile'], '/settings', 'Opening Settings.'],
+    ];
+
+    for (const [keywords, path, announcement] of routes) {
+      if (keywords.some((k) => low.includes(`open ${k}`) || low.includes(`go to ${k}`) || low === k)) {
+        navigate(path);
+        setAvatarAction(announcement);
+        speakCompanion(announcement);
+        notify(announcement, 'info');
+        return;
+      }
+    }
+
+    if (low.includes('dark mode')) {
+      void updateA11y({ dark_mode: true });
+      const msg = 'Switched to Dark Mode.';
+      setAvatarAction(msg);
+      speakCompanion(msg);
+      return;
+    }
+    if (low.includes('light mode')) {
+      void updateA11y({ dark_mode: false, high_contrast: false });
+      const msg = 'Switched to Light Mode.';
+      setAvatarAction(msg);
+      speakCompanion(msg);
+      return;
+    }
+    if (low.includes('switch to telugu') || low === 'telugu') {
+      setLanguage('te');
+      const msg = 'తెలుగు భాషలోకి మార్చబడింది.';
+      setAvatarAction(msg);
+      speakCompanion(msg);
+      return;
+    }
+    if (low.includes('switch to hindi') || low === 'hindi') {
+      setLanguage('hi');
+      const msg = 'हिन्दी भाषा चुनी गई है।';
+      setAvatarAction(msg);
+      speakCompanion(msg);
+      return;
+    }
+    if (low.includes('switch to english') || low === 'english') {
+      setLanguage('en');
+      const msg = 'Switched to English.';
+      setAvatarAction(msg);
+      speakCompanion(msg);
+      return;
+    }
+
+    void sendMessage(rawText);
+  };
+
+  const toggleVoiceListener = () => {
+    if (listening) {
+      stopListenFn?.();
+      setListening(false);
+      setAvatarAction('Voice paused.');
+      return;
+    }
+    if (!speechCaps.sttSupported) {
+      notify('Browser speech recognition is unavailable here; type your command or question.', 'warning');
+      return;
+    }
+    setOpen(true);
+    setListening(true);
+    setAvatarAction('Listening... speak any command or question!');
+    const stop = startSpeechRecognition(
+      language,
+      (transcript) => {
+        setListening(false);
+        setInput(transcript);
+        handleVoiceOrTypedCommand(transcript);
+      },
+      (err) => {
+        setListening(false);
+        notify(`Voice error: ${err}`, 'warning');
+      },
+    );
+    setStopListenFn(() => stop);
+  };
+
   const retryLast = () => {
     const lastUser = [...(activeSession?.messages || [])].reverse().find((m) => m.role === 'user');
     if (lastUser) void sendMessage(lastUser.content);
   };
 
-  // Avoid covering the full-page AI Tutor input bar when already on /tutor
   if (location.pathname === '/tutor' && !open) {
-    return null;
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Open Live Talking AI Companion"
+        className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-brand-navy text-white shadow-xl hover:opacity-95 font-semibold text-xs"
+      >
+        <span className="text-base leading-none" aria-hidden="true">{companionEmoji}</span>
+        <span>AI Voice Guide</span>
+      </button>
+    );
   }
 
   return (
@@ -221,7 +350,7 @@ export const FloatingTutorAgent: React.FC = () => {
           aria-label="Open LearnEase AI Tutor assistant"
           className="fixed bottom-[4.5rem] lg:bottom-6 right-4 z-40 inline-flex items-center gap-2 min-h-[44px] px-3.5 sm:px-4 py-2.5 rounded-2xl bg-brand-blue text-white shadow-xl hover:opacity-95 font-semibold text-xs sm:text-sm"
         >
-          <Bot className="w-5 h-5" aria-hidden="true" />
+          <span className="text-lg leading-none animate-bounce" aria-hidden="true">{companionEmoji}</span>
           <span className="hidden sm:inline">{t.common.tutorAssistant || t.nav.tutor}</span>
         </button>
       )}
@@ -235,10 +364,26 @@ export const FloatingTutorAgent: React.FC = () => {
           {/* Header */}
           <div className="px-4 py-3 border-b border-[var(--color-border)] bg-brand-navy text-white flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <Bot className="w-4 h-4 text-teal-300 shrink-0" aria-hidden="true" />
-              <span className="font-bold text-sm truncate">LearnEase {t.nav.tutor}</span>
+              <span className="text-xl leading-none" aria-hidden="true">{companionEmoji}</span>
+              <div className="min-w-0">
+                <div className="font-bold text-sm truncate">LearnEase {t.nav.tutor}</div>
+                <div className="text-[10px] text-teal-200 truncate">{avatarAction}</div>
+              </div>
             </div>
             <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  if (speaking) stopSpeaking();
+                  setSpeaking(false);
+                  setAutoSpeak((v) => !v);
+                }}
+                title={autoSpeak ? 'Mute AI Voice Guide' : 'Enable AI Voice Guide'}
+                aria-label={autoSpeak ? 'Mute AI Voice Guide' : 'Enable AI Voice Guide'}
+                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg hover:bg-white/15"
+              >
+                {autoSpeak ? <Volume2 className="w-4 h-4 text-teal-300" /> : <VolumeX className="w-4 h-4" />}
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -446,15 +591,26 @@ export const FloatingTutorAgent: React.FC = () => {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void sendMessage();
+              if (input.trim()) handleVoiceOrTypedCommand(input);
             }}
             className="p-3 border-t border-[var(--color-border)] bg-surface-card flex gap-2"
           >
+            <button
+              type="button"
+              onClick={toggleVoiceListener}
+              aria-label={listening ? 'Stop listening' : 'Speak command or question'}
+              title="Speak any command ('open practice', 'dark mode') or study question"
+              className={`min-w-[44px] min-h-[44px] px-3 rounded-xl inline-flex items-center justify-center ${
+                listening ? 'bg-status-error text-white animate-pulse' : 'bg-surface-muted border border-[var(--color-border)]'
+              }`}
+            >
+              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-brand-blue" />}
+            </button>
             <input
               aria-label="Ask LearnEase AI Tutor"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask in తెలుగు, हिन्दी, or English..."
+              placeholder="Speak or type: 'open practice' or ask anything..."
               className="flex-1 min-h-[44px] px-3 py-2 rounded-xl border text-xs"
             />
             <button
