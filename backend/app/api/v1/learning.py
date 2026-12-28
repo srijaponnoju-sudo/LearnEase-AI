@@ -7,9 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.deps import get_current_user
+from app.core.deps import get_current_user, require_roles
 from app.db.session import get_db
 from app.models.models import (
+    CustomCurriculumCourse,
     LearningReflection,
     MisconceptionRecord,
     StudyPlanTask,
@@ -21,6 +22,7 @@ from app.schemas.learning import (
     AssessmentQuestionOut,
     AssessmentSubmitRequest,
     AssessmentSubmitResponse,
+    CustomCourseCreateRequest,
     DescriptiveEvalRequest,
     DescriptiveEvalResponse,
     HanseiRequest,
@@ -63,38 +65,152 @@ def get_curriculum_catalog() -> list:
 
 
 @router.get("/curriculum/subject-detail")
-def get_curriculum_subject_detail(stage_id: str = "", subject: str = "") -> dict:
-    """Return curated lessons, topics, learning objectives, and question count for a stage/subject."""
+def get_curriculum_subject_detail(
+    stage_id: str = "",
+    subject: str = "",
+    db: Session = Depends(get_db),
+) -> dict:
+    """Return curated + approved dynamic lessons, topics, learning objectives, and question count for a stage/subject."""
+    import json
+
     lessons = get_lessons_for_selection(
         education_level_id=stage_id or None,
         subjects=[subject] if subject else None,
     )
+    if subject.strip():
+        subj_low = subject.strip().lower()
+        lessons = [
+            ls
+            for ls in lessons
+            if subj_low in ls["subject"].lower()
+            or ls["subject"].lower() in subj_low
+            or (subj_low == "programming" and "java" in ls.get("topic", "").lower())
+        ]
     questions = get_questions_for_selection(
         education_level_id=stage_id or None,
         subject=subject or None,
     )
+    stmt = select(CustomCurriculumCourse).where(CustomCurriculumCourse.status == "approved")
+    if stage_id.strip():
+        stmt = stmt.where(CustomCurriculumCourse.stage_id == stage_id.strip())
+    if subject.strip():
+        stmt = stmt.where(CustomCurriculumCourse.subject.ilike(f"%{subject.strip()}%"))
+    approved_custom = db.scalars(stmt.order_by(CustomCurriculumCourse.created_at.desc())).all()
+
+    chapters = [
+        {
+            "lesson_id": ls.get("lesson_id", ls["topic"]),
+            "title": ls["topic"],
+            "subject": ls["subject"],
+            "difficulty": ls.get("difficulty", "beginner"),
+            "prerequisites": ls.get("prerequisites") or [f"Foundational concepts of {ls['subject']}"],
+            "common_misconceptions": ls.get("common_misconceptions")
+            or [f"Skipping step-by-step reasoning in {ls['topic']}"],
+            "learning_objective": ls.get("learning_objective", ""),
+            "summary": ls.get("summary", ""),
+            "source_type": ls.get("source_type", "curated_sample"),
+        }
+        for ls in lessons
+    ]
+    for cc in approved_custom:
+        try:
+            prereqs = json.loads(cc.prerequisites_json or "[]")
+        except ValueError:
+            prereqs = []
+        chapters.append(
+            {
+                "lesson_id": f"custom-{cc.id}",
+                "title": f"{cc.chapter_title}: {cc.concept_title}",
+                "subject": cc.subject,
+                "difficulty": "approved_custom",
+                "prerequisites": prereqs,
+                "common_misconceptions": [],
+                "learning_objective": cc.learning_objective,
+                "summary": cc.lesson_content[:240],
+                "source_type": "approved_curriculum",
+            }
+        )
+
     return {
         "stage_id": stage_id,
         "subject": subject,
-        "chapters": [
-            {
-                "lesson_id": ls.get("lesson_id", ls["topic"]),
-                "title": ls["topic"],
-                "subject": ls["subject"],
-                "difficulty": ls.get("difficulty", "beginner"),
-                "prerequisites": ls.get("prerequisites") or [f"Foundational concepts of {ls['subject']}"],
-                "common_misconceptions": ls.get("common_misconceptions") or [
-                    f"Skipping step-by-step reasoning in {ls['topic']}"
-                ],
-                "learning_objective": ls.get("learning_objective", ""),
-                "summary": ls.get("summary", ""),
-                "source_type": ls.get("source_type", "curated_sample"),
-            }
-            for ls in lessons
-        ],
-        "practice_question_count": len(questions),
-        "has_curated_content": len(lessons) > 0,
+        "chapters": chapters,
+        "practice_question_count": len(questions) + sum(1 for cc in approved_custom if cc.sample_question),
+        "has_curated_content": len(chapters) > 0,
     }
+
+
+@router.get("/curriculum/courses")
+def list_custom_courses(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list:
+    import json
+
+    stmt = select(CustomCurriculumCourse)
+    if current_user.role not in ("teacher", "admin"):
+        stmt = stmt.where(CustomCurriculumCourse.status == "approved")
+    rows = db.scalars(stmt.order_by(CustomCurriculumCourse.created_at.desc())).all()
+    return [
+        {
+            "id": c.id,
+            "stage_id": c.stage_id,
+            "board_or_branch": c.board_or_branch,
+            "subject": c.subject,
+            "chapter_title": c.chapter_title,
+            "concept_title": c.concept_title,
+            "prerequisites": json.loads(c.prerequisites_json or "[]"),
+            "learning_objective": c.learning_objective,
+            "lesson_content": c.lesson_content,
+            "sample_question": c.sample_question,
+            "status": c.status,
+            "created_at": c.created_at.isoformat(),
+        }
+        for c in rows
+    ]
+
+
+@router.post("/curriculum/courses", status_code=201)
+def create_custom_course(
+    payload: CustomCourseCreateRequest,
+    staff_user: User = Depends(require_roles("teacher", "admin")),
+    db: Session = Depends(get_db),
+) -> dict:
+    import json
+
+    course = CustomCurriculumCourse(
+        stage_id=payload.stage_id.strip(),
+        board_or_branch=payload.board_or_branch.strip(),
+        subject=payload.subject.strip(),
+        chapter_title=payload.chapter_title.strip(),
+        concept_title=payload.concept_title.strip(),
+        prerequisites_json=json.dumps(payload.prerequisites, ensure_ascii=False),
+        learning_objective=payload.learning_objective.strip(),
+        lesson_content=payload.lesson_content.strip(),
+        sample_question=payload.sample_question.strip() if payload.sample_question else None,
+        expected_answer=payload.expected_answer.strip() if payload.expected_answer else None,
+        status="draft",
+        created_by=staff_user.id,
+    )
+    db.add(course)
+    db.commit()
+    db.refresh(course)
+    return {"id": course.id, "status": course.status, "subject": course.subject, "concept_title": course.concept_title}
+
+
+@router.patch("/curriculum/courses/{course_id}/approve")
+def approve_custom_course(
+    course_id: int,
+    staff_user: User = Depends(require_roles("teacher", "admin")),
+    db: Session = Depends(get_db),
+) -> dict:
+    course = db.scalar(select(CustomCurriculumCourse).where(CustomCurriculumCourse.id == course_id))
+    if course is None:
+        raise HTTPException(status_code=404, detail="Course item not found.")
+    course.status = "approved"
+    course.approved_by = staff_user.id
+    db.commit()
+    return {"id": course.id, "status": course.status}
 
 
 @router.get("/assessments/diagnostic", response_model=List[AssessmentQuestionOut])

@@ -79,6 +79,8 @@ class LearnerProfile(Base):
         Text, default='["simple_explanations"]', nullable=False
     )
     preferred_teaching_mode: Mapped[str] = mapped_column(String(30), default="patient", nullable=False)
+    leaderboard_opt_in: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    leaderboard_nickname: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
     daily_study_minutes: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
     exam_date: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     local_context_preference: Mapped[str] = mapped_column(String(60), default="everyday_life", nullable=False)
@@ -626,4 +628,26 @@ class AuditLog(Base):
     resource_type: Mapped[str] = mapped_column(String(60), nullable=False)
     resource_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     detail: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class CustomCurriculumCourse(Base):
+    """Dynamic syllabus chapters/concepts drafted by teachers/admins and approved before students see them."""
+
+    __tablename__ = "custom_curriculum_courses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    stage_id: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    board_or_branch: Mapped[str] = mapped_column(String(80), default="General", nullable=False)
+    subject: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    chapter_title: Mapped[str] = mapped_column(String(180), nullable=False)
+    concept_title: Mapped[str] = mapped_column(String(180), nullable=False)
+    prerequisites_json: Mapped[str] = mapped_column(Text, default="[]", nullable=False)
+    learning_objective: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    lesson_content: Mapped[str] = mapped_column(Text, nullable=False)
+    sample_question: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    expected_answer: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="draft", nullable=False, index=True)
+    created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    approved_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Copy,
   Edit2,
+  Flag,
   HelpCircle,
   Layers,
   MessageSquarePlus,
@@ -1069,6 +1070,28 @@ export const TutorPage: React.FC = () => {
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-card border border-[var(--color-border)] hover:border-brand-teal"
                         >
                           <CalendarPlus className="w-3 h-3" /> Add to Revision
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await apiRequest('/content/report', {
+                                method: 'POST',
+                                body: JSON.stringify({
+                                  resource_type: 'tutor_message',
+                                  resource_id: m.id,
+                                  reason: 'Reported by learner for accuracy or language review.',
+                                }),
+                              });
+                              notify('Answer reported for review. Thank you!', 'info');
+                            } catch {
+                              notify('Could not submit report right now.', 'error');
+                            }
+                          }}
+                          aria-label="Report this answer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-surface-card border border-[var(--color-border)] hover:border-status-warning"
+                        >
+                          <Flag className="w-3 h-3" /> Report
                         </button>
                         {(meta?.suggestions || [])
                           .filter((s) => !['save_lesson', 'add_revision'].includes(s.action_type) && s.prompt)

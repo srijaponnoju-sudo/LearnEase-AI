@@ -38,17 +38,32 @@ export const GamesPage: React.FC = () => {
   const [showHint, setShowHint] = useState(false);
   const [showRecallCard, setShowRecallCard] = useState(true);
   const [feedback, setFeedback] = useState<{ correct: boolean; message: string } | null>(null);
+  const [leaderboard, setLeaderboard] = useState<{
+    opted_in: boolean;
+    my_nickname: string | null;
+    entries: Array<{ nickname: string; xp: number; streak: number; improvement_score: number; is_you: boolean }>;
+  } | null>(null);
+  const [nicknameInput, setNicknameInput] = useState('');
 
   const [puzzleResult, setPuzzleResult] = useState<Record<string, unknown> | null>(null);
 
   const loadData = async () => {
     try {
-      const [cat, gam] = await Promise.all([
+      const [cat, gam, lb] = await Promise.all([
         apiRequest<GameInfo[]>('/games/catalogue'),
         apiRequest<GamificationSummary>('/gamification/summary'),
+        apiRequest<{
+          opted_in: boolean;
+          my_nickname: string | null;
+          entries: Array<{ nickname: string; xp: number; streak: number; improvement_score: number; is_you: boolean }>;
+        }>('/gamification/leaderboard').catch(() => null),
       ]);
       setCatalogue(cat);
       setGamSummary(gam);
+      if (lb) {
+        setLeaderboard(lb);
+        if (lb.my_nickname) setNicknameInput(lb.my_nickname);
+      }
     } catch {
       notify('Games catalogue requires initial online load (cached offline after download).', 'warning');
     }
@@ -432,6 +447,65 @@ export const GamesPage: React.FC = () => {
             </div>
           </section>
         </div>
+      )}
+
+      {/* Opt-In Weekly Leaderboard (Nicknames + Consistency & Improvement) */}
+      {leaderboard && (
+        <section className="card-surface p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="font-bold text-base">Weekly Consistency Leaderboard (Opt-In, Nicknames Only)</h2>
+              <p className="text-xs text-ink-secondary">
+                Ranked by XP + Study Streak consistency. Your real name and email are never shown.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <input
+                aria-label="Leaderboard nickname"
+                value={nicknameInput}
+                onChange={(e) => setNicknameInput(e.target.value)}
+                placeholder="Choose nickname"
+                className="px-2.5 py-1.5 rounded-lg border"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  const nextOptIn = !leaderboard.opted_in;
+                  await apiRequest('/gamification/leaderboard-opt-in', {
+                    method: 'PATCH',
+                    body: JSON.stringify({ opt_in: nextOptIn, nickname: nicknameInput.trim() || 'Learner' }),
+                  });
+                  notify(nextOptIn ? 'Joined weekly leaderboard!' : 'Opted out of leaderboard.', 'info');
+                  void loadData();
+                }}
+                className="px-3 py-1.5 rounded-lg bg-brand-blue text-white font-semibold"
+              >
+                {leaderboard.opted_in ? 'Leave Leaderboard' : 'Join with Nickname'}
+              </button>
+            </div>
+          </div>
+          {leaderboard.entries.length === 0 ? (
+            <p className="text-xs text-ink-secondary">No learners have opted in yet. Join with a nickname above!</p>
+          ) : (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+              {leaderboard.entries.map((entry, idx) => (
+                <div
+                  key={`${entry.nickname}-${idx}`}
+                  className={`p-3 rounded-xl border flex items-center justify-between ${
+                    entry.is_you ? 'border-brand-blue tint-blue font-semibold' : 'border-[var(--color-border)]'
+                  }`}
+                >
+                  <span>
+                    #{idx + 1} {entry.nickname} {entry.is_you ? '(You)' : ''}
+                  </span>
+                  <span className="text-ink-secondary">
+                    {entry.xp} XP · {entry.streak}d streak
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

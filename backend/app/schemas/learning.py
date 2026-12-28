@@ -288,3 +288,21 @@ class RoadmapRequest(BaseModel):
     preferred_language: LanguageCode = "en"
     daily_minutes: int = Field(default=30, ge=10, le=240)
     target_weeks: int = Field(default=4, ge=1, le=24)
+
+
+class CustomCourseCreateRequest(BaseModel):
+    stage_id: str = Field(min_length=2, max_length=40)
+    board_or_branch: str = Field(default="General", max_length=80)
+    subject: str = Field(min_length=2, max_length=120)
+    chapter_title: str = Field(min_length=2, max_length=180)
+    concept_title: str = Field(min_length=2, max_length=180)
+    prerequisites: List[str] = Field(default_factory=list)
+    learning_objective: str = Field(default="", max_length=500)
+    lesson_content: str = Field(min_length=10, max_length=10000)
+    sample_question: Optional[str] = None
+    expected_answer: Optional[str] = None
+
+
+class LeaderboardOptInRequest(BaseModel):
+    opt_in: bool
+    nickname: Optional[str] = Field(default=None, max_length=60)

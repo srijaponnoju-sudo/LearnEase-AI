@@ -26,6 +26,16 @@ interface AssignmentItem {
   language: string;
 }
 
+interface CustomCourseItem {
+  id: number;
+  stage_id: string;
+  board_or_branch: string;
+  subject: string;
+  chapter_title: string;
+  concept_title: string;
+  status: 'draft' | 'approved';
+}
+
 export const TeacherPage: React.FC = () => {
   const { user, language, notify, t } = useApp();
   const [teachers, setTeachers] = useState<TeacherEntry[]>([]);
@@ -35,15 +45,23 @@ export const TeacherPage: React.FC = () => {
   const [subject, setSubject] = useState('Biology');
   const [topic, setTopic] = useState('Photosynthesis');
   const [instructions, setInstructions] = useState('');
+  const [courses, setCourses] = useState<CustomCourseItem[]>([]);
+  const [cStage, setCStage] = useState('school_6_10');
+  const [cSubject, setCSubject] = useState('Mathematics');
+  const [cChapter, setCChapter] = useState('');
+  const [cConcept, setCConcept] = useState('');
+  const [cContent, setCContent] = useState('');
 
   const loadData = async () => {
     try {
-      const [tDir, aList] = await Promise.all([
+      const [tDir, aList, cList] = await Promise.all([
         apiRequest<TeacherEntry[]>('/teachers/directory'),
         apiRequest<AssignmentItem[]>('/teachers/assignments'),
+        apiRequest<CustomCourseItem[]>('/curriculum/courses').catch(() => []),
       ]);
       setTeachers(tDir);
       setAssignments(aList);
+      setCourses(cList);
       if (user?.role === 'teacher' || user?.role === 'admin') {
         const sList = await apiRequest<ConsentedStudent[]>('/teachers/students');
         setStudents(sList);
@@ -201,6 +219,102 @@ export const TeacherPage: React.FC = () => {
           </div>
         )}
       </section>
+
+      {/* Dynamic Course & Concept Builder (Stage 2) */}
+      {(user?.role === 'teacher' || user?.role === 'admin') && (
+        <section className="card-surface p-5 space-y-4">
+          <h2 className="font-bold text-base">Syllabus Builder — Draft & Approve Courses</h2>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!cChapter.trim() || !cConcept.trim() || !cContent.trim()) return;
+              await apiRequest('/curriculum/courses', {
+                method: 'POST',
+                body: JSON.stringify({
+                  stage_id: cStage,
+                  subject: cSubject,
+                  chapter_title: cChapter.trim(),
+                  concept_title: cConcept.trim(),
+                  lesson_content: cContent.trim(),
+                }),
+              });
+              notify('Course draft created! Approve it below for students to see.', 'success');
+              setCChapter('');
+              setCConcept('');
+              setCContent('');
+              void loadData();
+            }}
+            className="grid sm:grid-cols-2 gap-3 text-xs"
+          >
+            <select value={cStage} onChange={(e) => setCStage(e.target.value)} className="px-3 py-2 rounded-xl border">
+              <option value="nursery_primary">Nursery – Class 5</option>
+              <option value="school_6_10">Class 6 – 10</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="diploma">Diploma</option>
+              <option value="btech">B.Tech</option>
+            </select>
+            <input
+              value={cSubject}
+              onChange={(e) => setCSubject(e.target.value)}
+              placeholder="Subject (e.g., Mathematics)"
+              className="px-3 py-2 rounded-xl border"
+            />
+            <input
+              value={cChapter}
+              onChange={(e) => setCChapter(e.target.value)}
+              placeholder="Chapter title"
+              className="px-3 py-2 rounded-xl border"
+              required
+            />
+            <input
+              value={cConcept}
+              onChange={(e) => setCConcept(e.target.value)}
+              placeholder="Concept title"
+              className="px-3 py-2 rounded-xl border"
+              required
+            />
+            <textarea
+              rows={2}
+              value={cContent}
+              onChange={(e) => setCContent(e.target.value)}
+              placeholder="Lesson explanation..."
+              className="sm:col-span-2 px-3 py-2 rounded-xl border"
+              required
+            />
+            <button type="submit" className="btn-primary sm:w-fit">
+              Save Course Draft
+            </button>
+          </form>
+
+          {courses.length > 0 && (
+            <div className="space-y-2 text-xs">
+              {courses.map((c) => (
+                <div key={c.id} className="p-3 rounded-xl border border-[var(--color-border)] flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold">
+                      {c.subject}: {c.chapter_title} — {c.concept_title}
+                    </div>
+                    <div className="text-ink-secondary uppercase">{c.stage_id} · {c.status}</div>
+                  </div>
+                  {c.status === 'draft' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiRequest(`/curriculum/courses/${c.id}/approve`, { method: 'PATCH' });
+                        notify('Course approved and live for students!', 'success');
+                        void loadData();
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-brand-teal text-white font-semibold"
+                    >
+                      Approve
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 };

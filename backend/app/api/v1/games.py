@@ -21,10 +21,12 @@ from app.models.models import (
     StudyPlanTask,
     TeachBackAttempt,
     TopicMastery,
+    GamificationWallet,
+    LearnerProfile,
     User,
     XpTransaction,
 )
-from app.schemas.learning import GameSubmitRequest, OfflineSyncBatchRequest
+from app.schemas.learning import GameSubmitRequest, LeaderboardOptInRequest, OfflineSyncBatchRequest
 from app.services.engagement_service import (
     BADGE_CATALOG,
     COSMETIC_SHOP,
@@ -145,6 +147,59 @@ def unlock_shop_item(
     return {
         "coins": wallet.coins,
         "unlocked_items": json.loads(wallet.unlocked_items_json or "[]"),
+    }
+
+
+@router.get("/gamification/leaderboard")
+def get_opt_in_leaderboard(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Opt-in weekly leaderboard showing nicknames only, ranked by consistency + XP."""
+    profiles = db.scalars(
+        select(LearnerProfile).where(LearnerProfile.leaderboard_opt_in.is_(True))
+    ).all()
+    entries = []
+    for prof in profiles:
+        wallet = db.scalar(select(GamificationWallet).where(GamificationWallet.user_id == prof.user_id))
+        xp = wallet.xp if wallet else 0
+        streak = wallet.current_streak if wallet else 0
+        score = xp + streak * 20
+        entries.append(
+            {
+                "nickname": prof.leaderboard_nickname or f"Learner-{prof.user_id}",
+                "xp": xp,
+                "streak": streak,
+                "improvement_score": score,
+                "is_you": prof.user_id == current_user.id,
+            }
+        )
+    entries.sort(key=lambda e: e["improvement_score"], reverse=True)
+    my_prof = current_user.learner_profile
+    return {
+        "opted_in": bool(my_prof and my_prof.leaderboard_opt_in),
+        "my_nickname": my_prof.leaderboard_nickname if my_prof else None,
+        "entries": entries[:20],
+    }
+
+
+@router.patch("/gamification/leaderboard-opt-in")
+def update_leaderboard_opt_in(
+    payload: LeaderboardOptInRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    prof = current_user.learner_profile
+    if prof is None:
+        prof = LearnerProfile(user_id=current_user.id)
+        db.add(prof)
+    prof.leaderboard_opt_in = payload.opt_in
+    if payload.nickname and payload.nickname.strip():
+        prof.leaderboard_nickname = payload.nickname.strip()[:60]
+    db.commit()
+    return {
+        "opted_in": prof.leaderboard_opt_in,
+        "nickname": prof.leaderboard_nickname,
     }
 
 
