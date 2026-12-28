@@ -637,7 +637,12 @@ export const TutorPage: React.FC = () => {
           )}
           <button
             type="button"
-            onClick={() => setActiveSessionId(undefined)}
+            onClick={() => {
+              setActiveSessionId(undefined);
+              setSelectedDocId('');
+              setSelectedSubject('');
+              setExtraQuizQs([]);
+            }}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-blue text-white text-xs sm:text-sm font-semibold"
           >
             <MessageSquarePlus className="w-4 h-4" /> New Lesson Chat

@@ -404,6 +404,7 @@ async def generate_subject_quiz(
 ) -> dict:
     """Generate a timed, subject-specific quiz using Live AI (when available) or filtered curriculum bank."""
     import json
+    import random
     import re
     import uuid
     from app.services.ai_provider import ai_manager
@@ -433,6 +434,7 @@ async def generate_subject_quiz(
         f"Create {count} accurate, unambiguous multiple-choice questions on: {target_label}.\n"
         f"Difficulty level: {difficulty} (1=Beginner, 2=Intermediate, 3=Advanced).\n"
         f"Language: {lang_label}.\n"
+        "Stay strictly on the core foundational syllabus of this subject/topic (for Artificial Intelligence: machine learning, neural networks, NLP, computer vision, search, ethics — NOT niche chemistry or drug discovery unless requested). "
         "Ensure factual and mathematical correctness. Return ONLY the JSON array."
     )
 
@@ -458,6 +460,8 @@ async def generate_subject_quiz(
                         exp = str(item.get("expected_answer") or "").strip()
                         qt = str(item.get("question_text") or "").strip()
                         if qt and len(opts) >= 2 and exp in opts:
+                            opts_final = opts[:4]
+                            random.shuffle(opts_final)
                             generated_qs.append(
                                 {
                                     "question_id": f"ai-{uuid.uuid4().hex[:8]}-{idx}",
@@ -466,7 +470,7 @@ async def generate_subject_quiz(
                                     "difficulty": difficulty,
                                     "question_type": "mcq",
                                     "question_text": qt,
-                                    "options": opts[:4],
+                                    "options": opts_final,
                                     "expected_answer": exp,
                                     "hint": str(item.get("hint") or "Think through the core principle."),
                                     "explanation": str(item.get("explanation") or ""),

@@ -244,8 +244,10 @@ class IntentClassifier:
             intent = "lesson_request"
         elif mentions_doc and any(k in low for k in ("practical example", "real world", "also explain", "in simple")):
             intent = "mixed_qa"
-        elif wants_document:
+        elif mentions_doc or (explicit_document_id is not None and not topic):
             intent = "document_qa"
+        elif explicit_document_id is not None:
+            intent = "mixed_qa"
         else:
             intent = "general_explanation"
 
