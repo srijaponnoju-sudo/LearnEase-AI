@@ -91,16 +91,27 @@ def compute_next_difficulty(current_difficulty: int, recent_accuracy: float) -> 
 
 
 def compute_next_revision_days(mastery: float, attempt_count: int, recent_accuracy: float) -> int:
-    """Practical spaced-repetition forgetting predictor (days until next review)."""
+    """FSRS-backed spaced-repetition interval predictor (days until next review)."""
+    from app.services.fsrs_service import schedule_fsrs_review
+
     if recent_accuracy < 0.55:
-        return 1
-    if mastery >= 0.85 and attempt_count >= 4:
-        return 14
-    if mastery >= 0.70 and attempt_count >= 3:
-        return 7
-    if mastery >= 0.50:
-        return 3
-    return 1
+        rating = 1
+    elif recent_accuracy < 0.72:
+        rating = 2
+    elif recent_accuracy >= 0.90 and mastery >= 0.75:
+        rating = 4
+    else:
+        rating = 3
+
+    cur_stability = max(1.0, float(attempt_count) * (1.2 + mastery * 2.0))
+    cur_difficulty = max(1.0, min(10.0, 7.0 - mastery * 4.5))
+    res = schedule_fsrs_review(
+        current_stability=cur_stability,
+        current_difficulty=cur_difficulty,
+        elapsed_days=1.0,
+        rating=rating,
+    )
+    return int(res["interval_days"])
 
 
 def get_or_create_topic_mastery(db: Session, *, user_id: int, subject: str, topic: str) -> TopicMastery:

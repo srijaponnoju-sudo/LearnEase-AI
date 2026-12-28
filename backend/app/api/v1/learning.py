@@ -445,6 +445,8 @@ def get_recommendations(current_user: User = Depends(get_current_user), db: Sess
 
 @router.get("/revision/due")
 def get_due_revisions(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list:
+    from app.services.fsrs_service import compute_retrievability, derive_stability_and_difficulty
+
     now = datetime.now(timezone.utc)
     rows = db.scalars(select(TopicMastery).where(TopicMastery.user_id == current_user.id)).all()
     due = []
@@ -454,6 +456,18 @@ def get_due_revisions(current_user: User = Depends(get_current_user), db: Sessio
             continue
         if nr.tzinfo is None:
             nr = nr.replace(tzinfo=timezone.utc)
+        lr = t.last_reviewed_at
+        if lr is not None and lr.tzinfo is None:
+            lr = lr.replace(tzinfo=timezone.utc)
+        elapsed_days = max(0.0, (now - lr).total_seconds() / 86400.0) if lr else 0.0
+        stability, difficulty = derive_stability_and_difficulty(
+            last_reviewed_at=t.last_reviewed_at,
+            next_revision_at=t.next_revision_at,
+            difficulty_level=t.difficulty_level,
+            accuracy_score=t.accuracy_score,
+            attempt_count=t.attempt_count,
+        )
+        retrievability = compute_retrievability(elapsed_days, stability)
         due.append(
             {
                 "topic": t.topic,
@@ -461,9 +475,72 @@ def get_due_revisions(current_user: User = Depends(get_current_user), db: Sessio
                 "estimated_mastery": t.estimated_mastery,
                 "next_revision_at": nr.isoformat(),
                 "is_due_now": nr <= now,
+                "stability_days": stability,
+                "fsrs_difficulty": difficulty,
+                "retrievability_pct": round(retrievability * 100),
             }
         )
     return sorted(due, key=lambda x: x["next_revision_at"])
+
+
+@router.post("/revision/review")
+def submit_fsrs_review(
+    payload: dict,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Record an FSRS spaced-repetition review rating (1=Again, 2=Hard, 3=Good, 4=Easy)."""
+    from app.services.adaptive_service import compute_mastery_estimate, compute_shuhari_stage
+    from app.services.fsrs_service import derive_stability_and_difficulty, schedule_fsrs_review
+
+    topic = str(payload.get("topic") or "").strip()
+    subject = str(payload.get("subject") or "General").strip() or "General"
+    rating = int(payload.get("rating") or 3)
+    if not topic:
+        raise HTTPException(status_code=400, detail="topic is required.")
+    if rating not in (1, 2, 3, 4):
+        raise HTTPException(status_code=400, detail="rating must be 1 (Again), 2 (Hard), 3 (Good), or 4 (Easy).")
+
+    tm = get_or_create_topic_mastery(db, user_id=current_user.id, subject=subject, topic=topic)
+    now = datetime.now(timezone.utc)
+    lr = tm.last_reviewed_at
+    if lr is not None and lr.tzinfo is None:
+        lr = lr.replace(tzinfo=timezone.utc)
+    elapsed_days = max(0.0, (now - lr).total_seconds() / 86400.0) if lr else 1.0
+
+    cur_stability, cur_difficulty = derive_stability_and_difficulty(
+        last_reviewed_at=tm.last_reviewed_at,
+        next_revision_at=tm.next_revision_at,
+        difficulty_level=tm.difficulty_level,
+        accuracy_score=tm.accuracy_score,
+        attempt_count=tm.attempt_count,
+    )
+    sched = schedule_fsrs_review(
+        current_stability=cur_stability,
+        current_difficulty=cur_difficulty,
+        elapsed_days=elapsed_days,
+        rating=rating,
+    )
+
+    retention_map = {1: 0.25, 2: 0.60, 3: 0.85, 4: 0.96}
+    tm.retention_score = round(0.45 * tm.retention_score + 0.55 * retention_map[rating], 4)
+    tm.last_reviewed_at = now
+    tm.next_revision_at = sched["next_revision_at"]  # type: ignore[assignment]
+    tm.estimated_mastery = compute_mastery_estimate(tm)
+    tm.shuhari_stage = compute_shuhari_stage(tm)
+    db.commit()
+
+    return {
+        "topic": tm.topic,
+        "subject": tm.subject,
+        "rating": rating,
+        "interval_days": sched["interval_days"],
+        "stability_days": sched["stability_days"],
+        "fsrs_difficulty": sched["difficulty"],
+        "retrievability_pct": round(float(sched["retrievability"]) * 100),  # type: ignore[arg-type]
+        "next_revision_at": tm.next_revision_at.isoformat(),
+        "estimated_mastery": tm.estimated_mastery,
+    }
 
 
 @router.get("/learning/study-plan")

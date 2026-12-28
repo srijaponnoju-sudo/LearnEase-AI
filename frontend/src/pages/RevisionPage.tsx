@@ -20,6 +20,9 @@ interface RevisionItem {
   estimated_mastery: number;
   next_revision_at: string;
   is_due_now: boolean;
+  stability_days?: number;
+  fsrs_difficulty?: number;
+  retrievability_pct?: number;
 }
 
 export const RevisionPage: React.FC = () => {
@@ -65,6 +68,19 @@ export const RevisionPage: React.FC = () => {
     await apiRequest(`/learning/study-plan/${id}/complete`, { method: 'PATCH' });
     notify('Study task completed!', 'success');
     void loadAll();
+  };
+
+  const reviewTopicFsrs = async (item: RevisionItem, rating: 1 | 2 | 3 | 4) => {
+    try {
+      const res = await apiRequest<{ interval_days: number }>('/revision/review', {
+        method: 'POST',
+        body: JSON.stringify({ topic: item.topic, subject: item.subject, rating }),
+      });
+      notify(`FSRS scheduled '${item.topic}' in ${res.interval_days} day(s).`, 'success');
+      void loadAll();
+    } catch {
+      notify('Could not record FSRS review.', 'error');
+    }
   };
 
   return (
@@ -165,20 +181,43 @@ export const RevisionPage: React.FC = () => {
             <p className="text-sm text-ink-secondary">Complete any practice quiz to schedule forgetting-predictor revision dates.</p>
           ) : (
             revisions.map((r) => (
-              <div key={r.topic} className="p-3.5 rounded-xl border border-[var(--color-border)] flex items-center justify-between">
-                <div>
-                  <div className="font-semibold text-sm">{r.topic}</div>
-                  <div className="text-xs text-ink-secondary">
-                    Mastery: {Math.round(r.estimated_mastery * 100)}% · Due: {r.next_revision_at.slice(0, 10)}
+              <div key={r.topic} className="p-3.5 rounded-xl border border-[var(--color-border)] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-sm">{r.topic}</div>
+                    <div className="text-xs text-ink-secondary">
+                      Mastery: {Math.round(r.estimated_mastery * 100)}% · Due: {r.next_revision_at.slice(0, 10)}
+                      {r.retrievability_pct !== undefined && ` · Recall: ${r.retrievability_pct}%`}
+                      {r.stability_days !== undefined && ` · Stability: ${r.stability_days}d`}
+                    </div>
                   </div>
+                  <span
+                    className={`text-xs px-2.5 py-1 rounded-full font-semibold shrink-0 ${
+                      r.is_due_now ? 'tint-amber' : 'bg-surface-muted'
+                    }`}
+                  >
+                    {r.is_due_now ? 'Due Now' : 'Scheduled'}
+                  </span>
                 </div>
-                <span
-                  className={`text-xs px-2.5 py-1 rounded-full font-semibold ${
-                    r.is_due_now ? 'tint-amber' : 'bg-surface-muted'
-                  }`}
-                >
-                  {r.is_due_now ? 'Due Now' : 'Scheduled'}
-                </span>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label={`FSRS review rating for ${r.topic}`}>
+                  {(
+                    [
+                      [1, 'Again'],
+                      [2, 'Hard'],
+                      [3, 'Good'],
+                      [4, 'Easy'],
+                    ] as const
+                  ).map(([rating, lbl]) => (
+                    <button
+                      key={rating}
+                      type="button"
+                      onClick={() => void reviewTopicFsrs(r, rating)}
+                      className="px-2.5 py-1 rounded-lg border border-[var(--color-border)] text-xs font-medium hover:border-brand-blue"
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
               </div>
             ))
           )}
