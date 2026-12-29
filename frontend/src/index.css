@@ -4,26 +4,26 @@
 
 :root {
   color-scheme: light;
-  --color-navy: #14213D;
-  --color-blue: #2563EB;
-  --color-teal: #0F9D91;
-  --color-bg: #F4F7FB;
+  --color-navy: #1E1B4B;
+  --color-blue: #4F46E5;
+  --color-teal: #0D9488;
+  --color-bg: #F5F7FF;
   --color-card: #FFFFFF;
   --color-elevated: #FFFFFF;
-  --color-muted-bg: #EDF2F8;
+  --color-muted-bg: #EEF2FF;
   --color-text: #111827;
   --color-text-secondary: #4B5563;
-  --color-border: #DCE4F0;
-  --color-success: #16845B;
+  --color-border: #DCE2F7;
+  --color-success: #059669;
   --color-warning: #D97706;
-  --color-error: #DC2626;
-  --shadow-card: 0 1px 3px rgba(20, 33, 61, 0.06), 0 6px 20px rgba(20, 33, 61, 0.04);
-  --tint-blue-bg: #EFF6FF;
-  --tint-teal-bg: #ECFDF5;
-  --tint-amber-bg: #FFFBEB;
+  --color-error: #E11D48;
+  --shadow-card: 0 2px 6px rgba(79, 70, 229, 0.06), 0 10px 24px rgba(15, 23, 42, 0.05);
+  --tint-blue-bg: #EEF2FF;
+  --tint-teal-bg: #CCFBF1;
+  --tint-amber-bg: #FEF3C7;
   --tint-amber-text: #92400E;
-  --tint-red-bg: #FEF2F2;
-  --tint-emerald-bg: #ECFDF5;
+  --tint-red-bg: #FFE4E6;
+  --tint-emerald-bg: #D1FAE5;
   --tint-emerald-text: #065F46;
   --font-scale: 100%;
   --line-spacing: 1.6;
@@ -31,26 +31,26 @@
 
 .dark {
   color-scheme: dark;
-  --color-navy: #0B1222;
-  --color-blue: #60A5FA;
+  --color-navy: #0B1026;
+  --color-blue: #818CF8;
   --color-teal: #2DD4BF;
-  --color-bg: #090F1D;
-  --color-card: #111A2E;
-  --color-elevated: #17233B;
-  --color-muted-bg: #1B2842;
+  --color-bg: #070B19;
+  --color-card: #10172E;
+  --color-elevated: #172042;
+  --color-muted-bg: #1B254B;
   --color-text: #F8FAFC;
   --color-text-secondary: #CBD5E1;
-  --color-border: #263552;
+  --color-border: #283566;
   --color-success: #34D399;
   --color-warning: #FBBF24;
-  --color-error: #F87171;
-  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 24px rgba(0, 0, 0, 0.25);
-  --tint-blue-bg: rgba(37, 99, 235, 0.16);
-  --tint-teal-bg: rgba(15, 157, 145, 0.16);
-  --tint-amber-bg: rgba(217, 119, 6, 0.16);
+  --color-error: #FB7185;
+  --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.4), 0 12px 28px rgba(79, 70, 229, 0.12);
+  --tint-blue-bg: rgba(99, 102, 241, 0.18);
+  --tint-teal-bg: rgba(20, 184, 166, 0.18);
+  --tint-amber-bg: rgba(245, 158, 11, 0.18);
   --tint-amber-text: #FDE68A;
-  --tint-red-bg: rgba(220, 38, 38, 0.16);
-  --tint-emerald-bg: rgba(16, 185, 129, 0.16);
+  --tint-red-bg: rgba(244, 63, 94, 0.18);
+  --tint-emerald-bg: rgba(16, 185, 129, 0.18);
   --tint-emerald-text: #A7F3D0;
 }
 
@@ -108,8 +108,9 @@ html {
 body {
   background-color: var(--color-bg);
   background-image:
-    radial-gradient(circle at 12% 0%, rgba(37, 99, 235, 0.06), transparent 38%),
-    radial-gradient(circle at 88% 12%, rgba(15, 157, 145, 0.06), transparent 34%);
+    radial-gradient(circle at 8% 0%, rgba(99, 102, 241, 0.12), transparent 38%),
+    radial-gradient(circle at 92% 8%, rgba(236, 72, 153, 0.09), transparent 34%),
+    radial-gradient(circle at 50% 96%, rgba(20, 184, 166, 0.09), transparent 40%);
   background-attachment: fixed;
   color: var(--color-text);
   font-family: 'Inter', 'Noto Sans Telugu', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
@@ -226,13 +227,34 @@ select option {
   justify-content: center;
   gap: 0.5rem;
   min-height: 44px;
-  padding: 0.625rem 1rem;
-  border-radius: 0.75rem;
-  background-color: var(--color-blue);
+  padding: 0.625rem 1.125rem;
+  border-radius: 0.875rem;
+  background-image: linear-gradient(135deg, #4F46E5 0%, #7C3AED 55%, #06B6D4 100%);
   color: #ffffff;
   font-weight: 600;
   font-size: 0.875rem;
-  transition: opacity 150ms ease;
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.28);
+  transition: transform 150ms ease, opacity 150ms ease, box-shadow 150ms ease;
+}
+
+.card-colorful-indigo {
+  background: linear-gradient(145deg, rgba(99, 102, 241, 0.12), rgba(139, 92, 246, 0.04));
+  border-color: rgba(99, 102, 241, 0.35);
+}
+
+.card-colorful-teal {
+  background: linear-gradient(145deg, rgba(20, 184, 166, 0.14), rgba(6, 182, 212, 0.04));
+  border-color: rgba(20, 184, 166, 0.35);
+}
+
+.card-colorful-amber {
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.15), rgba(249, 115, 22, 0.04));
+  border-color: rgba(245, 158, 11, 0.38);
+}
+
+.card-colorful-rose {
+  background: linear-gradient(145deg, rgba(236, 72, 153, 0.13), rgba(168, 85, 247, 0.04));
+  border-color: rgba(236, 72, 153, 0.35);
 }
 
 .btn-primary:hover:not(:disabled) {

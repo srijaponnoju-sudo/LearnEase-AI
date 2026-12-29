@@ -159,6 +159,7 @@ export const Layout: React.FC = () => {
 
       {/* Top Header */}
       <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-surface-card/85 backdrop-blur-md">
+        <div className="h-1 w-full bg-gradient-to-r from-indigo-500 via-fuchsia-500 to-teal-400" aria-hidden="true" />
         <div className="flex items-center justify-between px-2.5 sm:px-5 h-16 gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <button
@@ -183,7 +184,9 @@ export const Layout: React.FC = () => {
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <img src="/icons/learnease-icon.svg" alt="" className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl shrink-0 shadow-sm" />
               <div className="min-w-0">
-                <div className="font-bold text-xs sm:text-base tracking-tight truncate">LearnEase AI</div>
+                <div className="font-extrabold text-xs sm:text-base tracking-tight truncate bg-gradient-to-r from-indigo-600 via-violet-600 to-teal-500 bg-clip-text text-transparent dark:from-indigo-400 dark:via-fuchsia-400 dark:to-teal-300">
+                  LearnEase AI
+                </div>
                 <div className="hidden xl:block text-[11px] text-ink-secondary truncate">{t.tagline}</div>
               </div>
             </div>
@@ -346,7 +349,7 @@ export const Layout: React.FC = () => {
                       className={({ isActive }) =>
                         `group flex items-center gap-3 px-3 min-h-[44px] py-2 rounded-xl text-sm font-medium transition-all ${
                           isActive
-                            ? 'bg-brand-blue text-white shadow-md shadow-blue-600/20'
+                            ? 'bg-gradient-to-r from-indigo-600 via-violet-600 to-cyan-500 text-white shadow-md shadow-indigo-500/25'
                             : 'text-ink-main hover:bg-surface-muted hover:translate-x-0.5'
                         }`
                       }
@@ -418,7 +421,9 @@ export const Layout: React.FC = () => {
                         onClick={() => setMobileMenuOpen(false)}
                         className={({ isActive }) =>
                           `flex items-center gap-3 px-3 min-h-[44px] py-2 rounded-xl text-sm font-medium ${
-                            isActive ? 'bg-brand-blue text-white' : 'hover:bg-surface-muted'
+                            isActive
+                              ? 'bg-gradient-to-r from-indigo-600 via-violet-600 to-cyan-500 text-white shadow-md'
+                              : 'hover:bg-surface-muted'
                           }`
                         }
                       >

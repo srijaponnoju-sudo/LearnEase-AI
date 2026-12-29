@@ -85,7 +85,8 @@ export const LandingPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-surface-bg text-ink-main flex flex-col">
       {/* Sticky Public Navbar */}
-      <header className="sticky top-0 z-40 border-b border-[var(--color-border)] bg-surface-card/95 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-[var(--color-border)] bg-surface-card/90 backdrop-blur-md">
+        <div className="h-1 w-full bg-gradient-to-r from-indigo-500 via-fuchsia-500 to-teal-400" aria-hidden="true" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
             <img src="/icons/learnease-icon.svg" alt="LearnEase AI" className="w-9 h-9 rounded-xl" />

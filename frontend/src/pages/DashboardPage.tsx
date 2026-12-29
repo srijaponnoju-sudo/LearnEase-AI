@@ -351,10 +351,12 @@ export const DashboardPage: React.FC = () => {
 
       {/* 4 KPI Summary Strip */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Progress summary">
-        <div className="card-interactive p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
+        <div className="card-interactive card-colorful-indigo p-4">
+          <div className="flex items-center justify-between text-xs font-semibold text-ink-secondary">
             <span>XP & Level</span>
-            <Trophy className="w-4 h-4 text-brand-blue" aria-hidden="true" />
+            <span className="p-1.5 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-300">
+              <Trophy className="w-4 h-4" aria-hidden="true" />
+            </span>
           </div>
           <div className="mt-2 text-2xl font-extrabold">Level {gamification.level}</div>
           <div className="text-xs text-ink-secondary mt-1">
@@ -362,19 +364,23 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="card-interactive p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
+        <div className="card-interactive card-colorful-amber p-4">
+          <div className="flex items-center justify-between text-xs font-semibold text-ink-secondary">
             <span>Study Streak</span>
-            <Flame className="w-4 h-4 text-status-warning" aria-hidden="true" />
+            <span className="p-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-300">
+              <Flame className="w-4 h-4" aria-hidden="true" />
+            </span>
           </div>
           <div className="mt-2 text-2xl font-extrabold">{gamification.current_streak} day(s)</div>
           <div className="text-xs text-ink-secondary mt-1">{gamification.badges.length} badge(s) earned</div>
         </div>
 
-        <div className="card-interactive p-4">
-          <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
+        <div className="card-interactive card-colorful-teal p-4">
+          <div className="flex items-center justify-between text-xs font-semibold text-ink-secondary">
             <span>{t.dashboard.topicMastery}</span>
-            <Sparkles className="w-4 h-4 text-brand-teal" aria-hidden="true" />
+            <span className="p-1.5 rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-300">
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
+            </span>
           </div>
           <div className="mt-2 text-2xl font-extrabold">{masteryPct}%</div>
           <div className="text-xs text-ink-secondary mt-1">
@@ -382,7 +388,7 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="card-interactive p-4">
+        <div className="card-interactive card-colorful-rose p-4">
           <div className="flex items-center justify-between text-xs font-medium text-ink-secondary">
             <span>{t.dashboard.offlineStatus}</span>
             <BookOpen className="w-4 h-4 text-status-success" aria-hidden="true" />
