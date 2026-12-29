@@ -94,7 +94,7 @@ def run_evaluation(write_report: bool = False) -> dict:
             RegisterRequest(
                 email="eval@learnease.example.com",
                 full_name="Eval Runner",
-                password="EvalPassword123",
+                password="Str0ng!1",
                 role="student",
             ),
         )

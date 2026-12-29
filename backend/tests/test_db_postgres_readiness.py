@@ -2,6 +2,7 @@
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,6 @@ from sqlalchemy import create_engine, inspect, text
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-ALEMBIC_EXE = BACKEND_DIR / ".venv" / "Scripts" / "alembic.exe"
 
 
 def test_alembic_full_upgrade_downgrade_roundtrip(tmp_path):
@@ -18,13 +18,13 @@ def test_alembic_full_upgrade_downgrade_roundtrip(tmp_path):
     env = os.environ.copy()
     env["DATABASE_URL"] = f"sqlite:///{temp_db.as_posix()}"
 
-    up1 = subprocess.run([str(ALEMBIC_EXE), "upgrade", "head"], cwd=str(BACKEND_DIR), env=env, capture_output=True, text=True)
+    up1 = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=str(BACKEND_DIR), env=env, capture_output=True, text=True)
     assert up1.returncode == 0, up1.stderr
 
-    down = subprocess.run([str(ALEMBIC_EXE), "downgrade", "base"], cwd=str(BACKEND_DIR), env=env, capture_output=True, text=True)
+    down = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "base"], cwd=str(BACKEND_DIR), env=env, capture_output=True, text=True)
     assert down.returncode == 0, down.stderr
 
-    up2 = subprocess.run([str(ALEMBIC_EXE), "upgrade", "head"], cwd=str(BACKEND_DIR), env=env, capture_output=True, text=True)
+    up2 = subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=str(BACKEND_DIR), env=env, capture_output=True, text=True)
     assert up2.returncode == 0, up2.stderr
 
     eng = create_engine(f"sqlite:///{temp_db.as_posix()}")
