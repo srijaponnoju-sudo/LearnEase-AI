@@ -30,7 +30,7 @@ test.describe('LearnEase AI Part 6 — Complete Live Validation & Screenshots', 
     // 2. Dashboard: verify Learning Strategy, update Roadmap, capture screenshot
     await expect(page.getByText(/What would you like to learn today\?/i)).toBeVisible();
     await page.getByLabel(/Roadmap learning goal/i).fill('Master Java Arrays');
-    await page.getByLabel(/Roadmap target subject/i).selectOption('Programming');
+    await page.getByLabel(/Roadmap target subject/i).fill('Programming');
     await page.getByRole('button', { name: /Update Roadmap/i }).click();
     await expect(page.getByText(/Understand & Diagnose/i).first()).toBeVisible();
     await page.screenshot({ path: '../assets/screenshots/part6/01-dashboard.png', fullPage: true });
