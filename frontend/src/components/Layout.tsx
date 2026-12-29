@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Accessibility,
   BarChart3,
@@ -28,6 +28,7 @@ import { ThemeSwitcher } from './ThemeSwitcher';
 
 export const Layout: React.FC = () => {
   const { user, profile, language, setLanguage, t, isOnline, pendingSyncCount, syncNow, logout, toasts } = useApp();
+  const location = useLocation();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('learnease_sidebar_collapsed') === '1';
@@ -157,7 +158,7 @@ export const Layout: React.FC = () => {
       </a>
 
       {/* Top Header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-surface-card/95 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-[var(--color-border)] bg-surface-card/85 backdrop-blur-md">
         <div className="flex items-center justify-between px-2.5 sm:px-5 h-16 gap-2">
           <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
             <button
@@ -343,15 +344,15 @@ export const Layout: React.FC = () => {
                       to={item.to}
                       end={item.to === '/'}
                       className={({ isActive }) =>
-                        `flex items-center gap-3 px-3 min-h-[44px] py-2 rounded-xl text-sm font-medium transition-colors ${
+                        `group flex items-center gap-3 px-3 min-h-[44px] py-2 rounded-xl text-sm font-medium transition-all ${
                           isActive
-                            ? 'bg-brand-blue text-white shadow-sm'
-                            : 'text-ink-main hover:bg-surface-muted'
+                            ? 'bg-brand-blue text-white shadow-md shadow-blue-600/20'
+                            : 'text-ink-main hover:bg-surface-muted hover:translate-x-0.5'
                         }`
                       }
                       title={item.label}
                     >
-                      <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <Icon className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" aria-hidden="true" />
                       {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                     </NavLink>
                   );
@@ -447,7 +448,7 @@ export const Layout: React.FC = () => {
 
         {/* Main Content Workspace (extra bottom padding prevents floating button / bottom bar overlap) */}
         <main id="main-workspace" className="flex-1 min-w-0 p-3.5 sm:p-6 lg:p-8 pb-28 lg:pb-24 overflow-x-hidden">
-          <div className="max-w-6xl mx-auto">
+          <div key={location.pathname} className="max-w-6xl mx-auto page-enter">
             <Outlet />
           </div>
         </main>
@@ -455,7 +456,7 @@ export const Layout: React.FC = () => {
 
       {/* Mobile Bottom Navigation */}
       <nav
-        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--color-border)] bg-surface-card grid grid-cols-5 h-16"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--color-border)] bg-surface-card/90 backdrop-blur-md grid grid-cols-5 h-16"
         aria-label="Quick bottom navigation"
       >
         {mobileBottomItems.map((item) => {
